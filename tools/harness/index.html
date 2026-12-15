@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN" data-windows-titlebar>
+<head>
+<meta charset="utf-8">
+<title>dsh-session-tabs · 渲染夹具</title>
+<style>
+  /* 模拟 DSH 的桌面壳：40px 标题栏 + 左侧品牌块 + 「应用 / 编辑 …」菜单 + 右侧三个窗口控件。 */
+  :root {
+    --dsh-windows-titlebar-height: 40px;
+    --dsh-windows-menu-start: 48px;
+    --dsw-alias-bg-base: #f7f8fa;
+    --dsw-alias-bg-layer-1: #ffffff;
+    --dsw-alias-bg-layer-2: #f1f3f6;
+    --dsw-alias-bg-overlay: #ffffff;
+    --dsw-alias-border-l1: #e2e6ec;
+    --dsw-alias-border-l2: #cbd2dc;
+    --dsw-alias-brand-primary: #247bbf;
+    --dsw-alias-state-business-primary: #4176e6;
+    --dsw-alias-label-primary: #0f1115;
+    --dsw-alias-label-secondary: #5b6675;
+    --dsw-alias-state-success-primary: #16a34a;
+    --dsw-alias-state-warn-primary: #d97706;
+    --dsw-alias-state-error-primary: #e5484d;
+    --dsw-alias-state-idle-primary: #9aa4b2;
+    --dsw-specific-sidebar-fill: #fbfcfd;
+    --dsw-font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+    /* DSH 设置 → 字号大小（ui-theme.fontSize）由 ThemePresenter 写在 body 上；夹具默认按 16px 模拟。 */
+    --dsh-content-font-size: 16px;
+  }
+  html[data-theme="dark"] {
+    --dsw-alias-bg-base: #14161c;
+    --dsw-alias-bg-layer-1: #1c1f27;
+    --dsw-alias-bg-layer-2: #242833;
+    --dsw-alias-bg-overlay: #1c1f27;
+    --dsw-alias-border-l1: #2e3440;
+    --dsw-alias-border-l2: #3d4553;
+    --dsw-alias-brand-primary: #4d8df7;
+    --dsw-alias-state-business-primary: #7aaaff;
+    --dsw-alias-label-primary: #e6e9ef;
+    --dsw-alias-label-secondary: #9aa4b2;
+    --dsw-alias-state-success-primary: #22c55e;
+    --dsw-alias-state-warn-primary: #f5a524;
+    --dsw-alias-state-error-primary: #f2555a;
+    --dsw-alias-state-idle-primary: #5b6675;
+    --dsw-specific-sidebar-fill: #171a21;
+  }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--dsw-alias-bg-base);
+    color: var(--dsw-alias-label-primary);
+    font: 13px/1.5 var(--dsw-font-family);
+  }
+  /* 标题栏底：真实壳里由窗口自己画，夹具里画一条同高的色带。 */
+  .mock-titlebar {
+    position: fixed; inset: 0 0 auto 0; height: var(--dsh-windows-titlebar-height);
+    background: var(--dsw-specific-sidebar-fill);
+    border-bottom: 1px solid var(--dsw-alias-border-l1);
+    z-index: 1;
+  }
+  /* 桌面壳里品牌在顶栏下方的侧栏里（不是顶栏上）；Windows 的 Desktop 菜单从 48px 开始。 */
+  .mock-brand {
+    display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px;
+    color: var(--dsw-alias-label-primary);
+  }
+  /* 布局帧：三列 grid（侧栏 / 主区 / 右栏），和 AppFrame 同构；插件量第一条轨道来对齐左侧栏。 */
+  /* z-index 要压过模拟标题栏（真实壳里标题栏不是盖在浮层上的另一个兄弟元素）。 */
+  #app-frame { position: fixed; inset: var(--dsh-windows-titlebar-height) 0 0 0; z-index: 3;
+    display: grid; grid-template-columns: 380px minmax(0, 1fr) 0px; pointer-events: none; }
+  .mock-sidebar { border-right: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-specific-sidebar-fill);
+    padding: 12px 14px; pointer-events: auto; }
+  #app-frame > [data-shell-overlay] { grid-column: 3; }
+  .mock-menu {
+    position: fixed; top: 0; left: var(--dsh-windows-menu-start); height: var(--dsh-windows-titlebar-height);
+    display: flex; align-items: center; gap: 2px; z-index: 2;
+  }
+  .mock-menu span { padding: 0 10px; height: 28px; display: inline-flex; align-items: center; border-radius: 6px; color: var(--dsw-alias-label-secondary); }
+  .mock-caption {
+    position: fixed; top: 0; right: 0; width: 138px; height: var(--dsh-windows-titlebar-height);
+    display: flex; align-items: center; z-index: 2; border-left: 1px dashed rgba(255, 0, 0, .45);
+  }
+  .mock-caption button {
+    flex: 1; height: 100%; border: 0; background: transparent; color: var(--dsw-alias-label-secondary);
+    font: 12px var(--dsw-font-family); cursor: default;
+  }
+  .content { padding: calc(var(--dsh-windows-titlebar-height) + 18px) 24px 24px 404px; display: flex; gap: 18px; }
+  .card {
+    flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--dsw-alias-border-l1);
+    border-radius: 10px; background: var(--dsw-alias-bg-layer-1);
+  }
+  .card h3 { margin: 0 0 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-weight: 600; }
+  .hint { color: var(--dsw-alias-label-secondary); font-size: 11px; }
+  .harness-header {
+    display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px;
+    border-bottom: 1px solid var(--dsw-alias-border-l1);
+  }
+</style>
+</head>
+<body>
+<div class="mock-titlebar"></div>
+<div class="mock-menu" data-windows-menu><span>应用</span><span>编辑</span><span>视图</span><span>窗口</span><span>帮助</span></div>
+<!-- 左侧栏会话行（@deepseek-ai/dsh-client-ui-workspace Rows.module.css .title）的字体基准：14px / 20px / 400。 -->
+<div id="sidebar-session-sample" style="display:none;font-size:14px;line-height:20px;font-weight:400">左侧栏会话样例</div>
+<div class="mock-caption" title="模拟 Windows 窗口控件（最小化 / 最大化 / 关闭）">
+  <button>—</button><button>□</button><button>✕</button>
+</div>
+
+<div id="app-frame">
+  <div class="mock-sidebar"><div class="mock-brand">◇ DeepSeek Harness</div></div>
+  <div></div>
+  <div data-shell-overlay><div id="overlay-host"></div></div>
+</div>
+
+<div class="content">
+  <div class="card">
+    <h3>会话顶栏变体（Web 端位次）</h3>
+    <div class="harness-header" id="header-host"></div>
+    <p class="hint">桌面壳上这条会被 <code>html[data-windows-titlebar]</code> 隐藏，只留标题栏里那一条。去掉该属性即可看到它。</p>
+  </div>
+  <div class="card">
+    <h3>插件详情页设置区块</h3>
+    <div id="config-host"></div>
+  </div>
+</div>
+
+<!-- 假侧栏：真侧栏的行带 data-row-key（session:<id> / workspace:<id>），插件靠它把行滚到中间。
+     这里按同一约定铺一份，用来验证「点标签 → 侧栏居中定位」。 -->
+<div id="fake-sidebar" style="position:fixed;left:8px;top:56px;bottom:8px;width:260px;overflow:auto;border:1px dashed var(--dsw-alias-border-l2);border-radius:8px;padding:6px;display:none">
+  <div id="fake-sidebar-inner"></div>
+</div>
+
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./harness.js"></script>
+</body>
+</html>

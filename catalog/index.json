@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "title": { "en": "Titlebar Tabs", "zh": "会话标签条" },
+  "description": {
+    "en": "Self-hosted catalog for the dsh-titlebar-tabs plugin.",
+    "zh": "dsh-titlebar-tabs 的自建插件索引。"
+  },
+  "metadata": {
+    "categories": {
+      "interface": { "title": { "en": "Interface", "zh": "界面" } }
+    },
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "dsh-titlebar-tabs",
+      "title": { "en": "Titlebar Tabs", "zh": "会话标签条" },
+      "description": {
+        "en": "Session tabs in the titlebar: running, waiting, failed, unread and read Sessions stay one click away, with adjustable caption color, font size and selected-tab outline.",
+        "zh": "标题栏里的会话标签条：进行中、等待选择、出错、完成未读与已读的会话各占一格，点一下就跳过去；标题颜色、字体大小和选中外框颜色都可以调。"
+      },
+      "icon": "https://raw.githubusercontent.com/zhufei1000/dsh-titlebar-tabs/main/icon.svg",
+      "author": "zhufei1000",
+      "homepage": "https://github.com/zhufei1000/dsh-titlebar-tabs",
+      "repository": { "url": "https://github.com/zhufei1000/dsh-titlebar-tabs" },
+      "metadata": {
+        "category": "interface",
+        "keywords": ["session", "tabs", "titlebar", "status", "unread"],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.3.0",
+          "publishTimestamp": 1797300902,
+          "source": { "type": "npm" },
+          "engines": { "dsh": ">=0.3.0-rc.1" }
+        }
+      ]
+    }
+  ]
+}

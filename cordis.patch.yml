@@ -1,0 +1,12 @@
+# dsh-titlebar-tabs —— bundle patch
+#
+# 一行同时挂起两半：
+#   - 宿主半（index.js）：空实现，只占住这一行，让插件在插件管理里有一行可开关；
+#   - 客户端半（client.js）：顶部会话标签条（shell.overlay / 会话顶栏两种变体）+
+#     插件详情页的设置区块。
+#
+# 客户端半的模块图顺序由 package.json 的 dsh.client.inject 声明（那里写包名），
+# 这里不需要重复。
+- insert:
+    - id: session-tabs
+      name: dsh-titlebar-tabs
