@@ -46,6 +46,7 @@
     "locale/*.json",
     "docs",
     "icon.svg",
+    "assets",
     "README.md",
     "README.en.md"
   ],
