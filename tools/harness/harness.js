@@ -97,6 +97,21 @@ const ROWS = [
   session('s-old', '上个月的旧对话', { updatedAt: NOW - 20 * DAY }),
 ]
 
+// 走马灯场景：最近开始的「超长标题」是当前会话；再加一个「短标题」进行中会话，用来验证切换选中后动画即刻停掉。
+if (scene === 'marquee' || scene === 'marquee-interact') {
+  for (const row of ROWS) {
+    if (row.id === 's-running-new') row.retainedBy = {}
+  }
+  ROWS.unshift(
+    session('s-long-active', '排查会话标签过长时省略号后面还有哪些内容看不到以及怎样让选中的标签滚动展示完整标题', {
+      running: true,
+      updatedAt: NOW - 1 * MINUTE,
+      retainedBy: { mainView: 1 },
+    }),
+    session('s-short-running', '短标题', { running: true, updatedAt: NOW - 2 * MINUTE }),
+  )
+}
+
 const PENDING = new Map([['s-answer', { kind: 'approval', key: 'k1', sessionId: 's-answer' }]])
 const UNREAD = new Set(['s-unread-1', 's-unread-2'])
 const FAILED = new Set(['s-failed'])
@@ -193,6 +208,10 @@ const ctx = {
 
 if (Object.keys(configValue).length > 0) {
   window.localStorage.setItem('dsh-titlebar-tabs:config', JSON.stringify(configValue))
+}
+// 旧版本曾把「已关闭」落盘；这个场景故意留一条陈旧记录，验证新版本重启后不再读它。
+if (scene === 'closed-restart') {
+  window.localStorage.setItem('dsh-titlebar-tabs:closed', JSON.stringify({ 's-running-old': Date.now() - 5 * MINUTE }))
 }
 
 // ── 假侧栏：按官方约定铺 `data-row-key` 行，并记录每次 scrollIntoView ────────────
@@ -388,6 +407,12 @@ async function boot() {
     },
     closeTab: (id) => window.__DSH_SESSION_TABS__?.closeTab(id),
     restoreTab: (id) => window.__DSH_SESSION_TABS__?.restoreTab(id),
+    /** 切换当前主视图会话（走马灯场景用来验证：只有选中的标签才滚）。 */
+    selectSession: (id) => {
+      for (const row of Object.values(byId)) row.retainedBy = {}
+      if (byId[id]) byId[id].retainedBy = { mainView: 1 }
+      sessions.list.set({ ids: ROWS.map((row) => row.id), byId: { ...byId }, phase: 'ready' })
+    },
     /** 改假侧栏列宽（模拟拖宽 / 收起 / 抽屉）。 */
     setSidebarWidth: (px) => {
       const frame = document.getElementById('app-frame')
@@ -407,6 +432,40 @@ async function boot() {
         firstTabLeft: tab === null ? null : Math.round(tab.left),
       }
     },
+  }
+
+  if (scene === 'marquee' || scene === 'marquee-interact') {
+    await window.harnessMarqueeScene({ scene, waitFor, tick, harness: window.harness })
+  }
+
+  if (scene === 'closed-restart') {
+    const result = { scene, steps: [] }
+    try {
+      await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
+      await tick(240)
+      result.storedBefore = window.localStorage.getItem('dsh-titlebar-tabs:closed')
+      result.closed = window.__DSH_SESSION_TABS__?.closed() ?? null
+      result.tabs = [...document.querySelectorAll('.dsh-stabs--chrome .dsh-stabs__tab')]
+        .map((node) => node.getAttribute('title'))
+      window.harness.openHistory()
+      await tick(200)
+      result.menuTitles = [...document.querySelectorAll('.dsh-stabs__menuTitle')].map((node) => node.textContent)
+      result.groups = [...document.querySelectorAll('.dsh-stabs__menuGroup')].map((node) => node.textContent)
+      result.restore = document.querySelector('.dsh-stabs__menuRestore') !== null
+      result.ok = true
+    } catch (error) {
+      result.ok = false
+      result.error = String(error?.stack ?? error)
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'script-result'
+    pre.textContent = JSON.stringify(result, null, 2)
+    document.body.append(pre)
+    try {
+      await fetch('/report', { method: 'POST', body: JSON.stringify(result, null, 2) })
+    } catch {
+      /* 忽略 */
+    }
   }
 
   if (scene === 'menu') {
@@ -443,6 +502,12 @@ async function boot() {
     // 默认 / 自定义外观的 computed style 采集（验证颜色、字号、外框色是否真的生效）。
     await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
     await tick(220)
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const npmValue = document.querySelector('.dsh-stabs-cfg__badge--npm .dsh-stabs-cfg__badgeSide--value')?.textContent
+      const starsValue = document.querySelector('.dsh-stabs-cfg__badge--stars .dsh-stabs-cfg__badgeSide--value')?.textContent
+      if (npmValue && npmValue !== '…' && starsValue && starsValue !== '…') break
+      await tick(100)
+    }
     const active = document.querySelector('.dsh-stabs--chrome .dsh-stabs__tab[data-active="true"]')
     const activeStyle = active === null ? null : getComputedStyle(active)
     const readFont = (node) => {
@@ -460,6 +525,27 @@ async function boot() {
       config: window.__DSH_SESSION_TABS__?.config(),
       hostFontSize: getComputedStyle(document.body).fontSize,
       appFontSize: getComputedStyle(document.body).getPropertyValue('--dsh-content-font-size').trim(),
+      about: {
+        title: document.querySelector('.dsh-stabs-cfg__aboutTitle')?.textContent ?? null,
+        hint: document.querySelector('.dsh-stabs-cfg__aboutHint')?.textContent ?? null,
+        hintHref: document.querySelector('.dsh-stabs-cfg__aboutHint')?.getAttribute('href') ?? null,
+        links: [...document.querySelectorAll('.dsh-stabs-cfg__link')].map((node) => ({
+          label: node.querySelector('.dsh-stabs-cfg__linkLabel')?.textContent ?? null,
+          value: node.querySelector('.dsh-stabs-cfg__linkValue')?.textContent ?? null,
+          href: node.getAttribute('href'),
+          target: node.getAttribute('target'),
+          rel: node.getAttribute('rel'),
+        })),
+      },
+      badges: [...document.querySelectorAll('.dsh-stabs-cfg__badge')].map((node) => ({
+        kind: [...node.classList].find((name) => name.startsWith('dsh-stabs-cfg__badge--'))?.replace('dsh-stabs-cfg__badge--', '') ?? null,
+        label: node.querySelector('.dsh-stabs-cfg__badgeSide:not(.dsh-stabs-cfg__badgeSide--value)')?.textContent?.trim() ?? null,
+        value: node.querySelector('.dsh-stabs-cfg__badgeSide--value')?.textContent?.trim() ?? null,
+        href: node.getAttribute('href'),
+        target: node.getAttribute('target'),
+        rel: node.getAttribute('rel'),
+        icon: node.querySelector('.dsh-stabs-cfg__badgeIcon svg') !== null,
+      })),
       caption: {
         color: cssOf('.dsh-stabs--chrome .dsh-stabs__captionText', 'color'),
         fontSize: cssOf('.dsh-stabs--chrome .dsh-stabs__captionText', 'fontSize'),
@@ -474,6 +560,16 @@ async function boot() {
         activeBoxShadow: activeStyle?.boxShadow ?? null,
       },
       labelFont: readFont(document.querySelector('.dsh-stabs--chrome .dsh-stabs__label')),
+      answerIcon: (() => {
+        const node = document.querySelector('.dsh-stabs--chrome .dsh-stabs__fish--answer')
+        if (node === null) return null
+        return {
+          found: true,
+          color: getComputedStyle(node).color,
+          hasSvg: node.querySelector('svg') !== null,
+          dotInstead: document.querySelector('.dsh-stabs--chrome .dsh-stabs__tab[data-state="answer"] .dsh-stabs__dot') !== null,
+        }
+      })(),
       sidebarSampleFont: readFont(document.getElementById('sidebar-session-sample')),
       settings: {
         colors: [...document.querySelectorAll('.dsh-stabs-cfg__color')].map((node) => ({
@@ -653,11 +749,13 @@ async function boot() {
         tabs: titles(),
         more: document.querySelector('.dsh-stabs--chrome .dsh-stabs__moreCount')?.textContent,
         closed: window.__DSH_SESSION_TABS__?.closed(),
+        closedStored: window.localStorage.getItem('dsh-titlebar-tabs:closed'),
       })
 
       window.harness.openHistory()
       await tick()
       record('historyOpen', {
+        menuTitles: [...document.querySelectorAll('.dsh-stabs__menuTitle')].map((node) => node.textContent),
         groups: [...document.querySelectorAll('.dsh-stabs__menuGroup')].map((node) => node.textContent),
         rows: [...document.querySelectorAll('.dsh-stabs__menuRow .dsh-stabs__menuLabel')].map((node) => node.textContent),
         workspaces: [...document.querySelectorAll('.dsh-stabs__menuRow .dsh-stabs__menuWorkspace')].map((node) => node.textContent),

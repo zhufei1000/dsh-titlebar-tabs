@@ -8,5 +8,5 @@
 # 客户端半的模块图顺序由 package.json 的 dsh.client.inject 声明（那里写包名），
 # 这里不需要重复。
 - insert:
-    - id: session-tabs
+    - id: dsh-titlebar-tabs
       name: dsh-titlebar-tabs

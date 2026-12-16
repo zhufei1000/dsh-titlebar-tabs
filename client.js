@@ -23,16 +23,16 @@
  * | 状态 | 判据 | 图标 |
  * |---|---|---|
  * | `running` 进行中 | `sessionStatus.running` 或行上的 `row.running` | 蓝色鲸鱼尾巴，左右摆（官方「深度求索中」同款） |
- * | `answer` 等你选择 | `uiSession.pendingInteractions` 里这条会话有值 | 黄色圆点（带柔光） |
+ * | `answer` 等你选择 | `uiSession.pendingInteractions` 里这条会话有值 | 黄色鲨鱼 |
  * | `failed` 出错 | `sessionStatus.completionFailed` | 红色鲨鱼 |
  * | `unread` 完成未读 | `sessionStatus.completionUnread` 或本地运行边沿记账 | 绿色鲨鱼 |
  * | `read` 已读 | 其余（有内容、没在跑、不待交互、没出错） | 默认色鲨鱼 |
  *
  * 排序见 {@link compareRows}：进行中永远排在最前，按「这轮对话开始时间」从晚到早排（越晚开始越靠前）。
  *
- * 关闭与恢复：`closedAt[sessionId]` 记关闭时刻；只有当这一轮对话的起始时间**晚于**
- * 关闭时刻（= 关闭之后又开跑了一轮）时，标签才会自己回到顶栏。这样关掉一个正在跑
- * 的会话不会让它立刻复活，而下一轮开工时它又会出现。
+ * 关闭与恢复：`closedAt[sessionId]` 只记在本次启动（页面加载）的内存里；只有当这一轮对话的
+ * 起始时间**晚于**关闭时刻（= 关闭之后又开跑了一轮）时，标签才会自己回到顶栏。这样关掉一个
+ * 正在跑的会话不会让它立刻复活，而下一轮开工时它又会出现。关闭记录不落盘，刷新 / 重启后清空。
  *
  * 任何异常都只记日志：标签条绝不应当影响 DSH 本身。
  *
@@ -89,18 +89,16 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-titlebar-tabs'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
-    /** 「已关闭标签」存储键。 */
-    const CLOSED_KEY = 'dsh-titlebar-tabs:closed'
-    /**
-     * 改名前的键（`dsh-session-tabs`）。
-     *
-     * 换个包名不该让人丢掉设置和「已关闭」记录，所以第一次运行时把旧键的值搬过来一次。
-     * 只是读，不删旧键——万一有人回滚到旧版本，那边照样能用。
-     */
-    const LEGACY_CONFIG_KEY = 'dsh-session-tabs:config'
-    const LEGACY_CLOSED_KEY = 'dsh-session-tabs:closed'
-    /** 「已关闭标签」最多保留多少条（防止无限增长）。 */
+    /** 「已关闭标签」只保留在本次启动的内存里，最多留多少条（防止无限增长）。 */
     const CLOSED_LIMIT = 200
+    /** 插件仓库、Issue / PR、npm 包页：设置面板里给用户直接点。 */
+    const REPO_URL = 'https://github.com/zhufei1000/dsh-titlebar-tabs'
+    const ISSUES_URL = `${REPO_URL}/issues`
+    const PULLS_URL = `${REPO_URL}/pulls`
+    const NPM_URL = 'https://www.npmjs.com/package/dsh-titlebar-tabs'
+    /** 徽章实时数据源（都允许跨域 GET；取不到时徽章只显示占位值，链接照常可点）。 */
+    const NPM_DOWNLOADS_API = 'https://api.npmjs.org/downloads/point/last-month/dsh-titlebar-tabs'
+    const GITHUB_API = 'https://api.github.com/repos/zhufei1000/dsh-titlebar-tabs'
 
     /** 顶部默认显示多少个标签。 */
     const DEFAULT_VISIBLE_TABS = 6
@@ -153,7 +151,6 @@ window.__ModuleLoader__.load({
         'state.read': '已完成',
         'menu.more': '显示被隐藏的会话',
         'menu.less': '收起被拉出来的会话',
-        'menu.hidden': '全部被隐藏的会话',
         'menu.overflow': '放不下的会话',
         'menu.history': '过去的会话',
         'menu.historyTitle': '展开过去 {n} 天的会话',
@@ -168,6 +165,19 @@ window.__ModuleLoader__.load({
         'tab.close': '关闭这个标签',
         'tab.closeTitle': '从顶部栏移除（会话本身不受影响）',
         'cfg.title': '会话标签条',
+        'cfg.about': '插件信息',
+        'cfg.aboutHint': '欢迎提交 Issue / PR',
+        'cfg.repo': 'GitHub',
+        'cfg.npm': 'NPM',
+        'cfg.pr': '提交 PR',
+        'cfg.prValue': '打开 GitHub Pull requests',
+        'cfg.badgeNpm': 'npm downloads',
+        'cfg.badgeNpmTitle': 'npm 最近 30 天下载量',
+        'cfg.badgeStars': 'Stars',
+        'cfg.badgeStarsTitle': 'GitHub 仓库星数',
+        'cfg.dshfind': 'dshfind',
+        'cfg.dshfindValue': '插件页',
+        'cfg.dshfindUrl': 'https://dshfind.com/zh/plugins/zhufei1000/dsh-titlebar-tabs',
         'cfg.caption': '标签条开头的标题',
         'cfg.captionHint': '留空或选「不显示」就没有标题，标签直接从最左边开始。',
         'cfg.captionNone': '不显示',
@@ -209,7 +219,6 @@ window.__ModuleLoader__.load({
         'state.read': 'Done',
         'menu.more': 'Show hidden Sessions',
         'menu.less': 'Push the pulled-out Sessions back',
-        'menu.hidden': 'Every hidden Session',
         'menu.overflow': 'No room on the bar',
         'menu.history': 'Past Sessions',
         'menu.historyTitle': 'Expand the last {n} days of Sessions',
@@ -224,6 +233,19 @@ window.__ModuleLoader__.load({
         'tab.close': 'Close this tab',
         'tab.closeTitle': 'Remove from the bar (the Session itself is untouched)',
         'cfg.title': 'Session tabs',
+        'cfg.about': 'Plugin info',
+        'cfg.aboutHint': 'Issues and PRs welcome',
+        'cfg.repo': 'GitHub',
+        'cfg.npm': 'NPM',
+        'cfg.pr': 'Pull requests',
+        'cfg.prValue': 'Open GitHub pull requests',
+        'cfg.badgeNpm': 'npm downloads',
+        'cfg.badgeNpmTitle': 'npm downloads in the last 30 days',
+        'cfg.badgeStars': 'Stars',
+        'cfg.badgeStarsTitle': 'GitHub stars',
+        'cfg.dshfind': 'dshfind',
+        'cfg.dshfindValue': 'Plugin page',
+        'cfg.dshfindUrl': 'https://dshfind.com/en/plugins/zhufei1000/dsh-titlebar-tabs',
         'cfg.caption': 'Caption at the start of the bar',
         'cfg.captionHint': 'Leave it empty to start the tabs at the very left.',
         'cfg.captionNone': 'Hidden',
@@ -1003,19 +1025,20 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * DS 鲨鱼（完成态图标）：同一个原生 `FishLogo`，用颜色区分两种完成态。
+     * DS 鲨鱼（等待选择与完成态图标）：同一个原生 `FishLogo`，用颜色区分状态。
      *
+     *   - 等待选择 → 状态黄（`--dsw-alias-state-warn-primary`）
      *   - 未读 → 状态绿（`--dsw-alias-state-success-primary`）
      *   - 已读 → 主题默认前景色（深色主题下就是白色；浅色主题下是墨色，否则白鱼在白底上看不见）
      *   - 出错 → 状态红（`--dsw-alias-state-error-primary`）
      *
      * 拿不到原生图形时回落到状态圆点，绝不出现「没有图标」的空白。
-     * @param {{tone?: 'unread'|'read'|'failed'}} props 色调。
+     * @param {{tone?: 'answer'|'unread'|'read'|'failed'}} props 色调。
      * @returns {object} 元素。
      */
     function FishIcon({ tone = 'read' }) {
       if (NativeFishLogo === null) {
-        return h(StateDot, { state: tone === 'read' ? STATE_READ : tone === 'failed' ? STATE_FAILED : STATE_UNREAD })
+        return h(StateDot, { state: tone === 'answer' ? STATE_ANSWER : tone === 'read' ? STATE_READ : tone === 'failed' ? STATE_FAILED : STATE_UNREAD })
       }
       return h('span', {
         className: `dsh-stabs__fish dsh-stabs__fish--${tone}`,
@@ -1056,12 +1079,13 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 按状态选图标：进行中转圈、等待选择黄圈、已完成未读绿圈、已完成已读**没有图标**。
+     * 按状态选图标：进行中转圈、等待选择黄鲨鱼、已完成未读绿鲨鱼、已完成已读默认色鲨鱼，出错红鲨鱼。
      * @param {{state: string, size?: number}} props 状态与尺寸。
      * @returns {object} 元素。
      */
     function StateIcon({ state, size }) {
       if (state === STATE_RUNNING) return h(RunningIcon, { size: size ?? 15 })
+      if (state === STATE_ANSWER) return h(FishIcon, { tone: 'answer' })
       if (state === STATE_FAILED) return h(FishIcon, { tone: 'failed' })
       if (state === STATE_UNREAD) return h(FishIcon, { tone: 'unread' })
       if (state === STATE_READ) return h(FishIcon, { tone: 'read' })
@@ -1121,7 +1145,15 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 /* 选中的会话条：外框与光圈用设置里的颜色（默认鲸尾蓝），优先于「等待选择」的状态边框。 */
 .dsh-stabs__tab[data-active="true"]{border-color:var(--dsh-stabs-active-color,#4176e6);background:var(--dsw-alias-bg-layer-2);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsh-stabs-active-color,#4176e6) 35%,transparent)}
 .dsh-stabs__tab[data-state="answer"]:not([data-active="true"]){border-color:var(--dsw-alias-state-warn-primary)}
-.dsh-stabs__label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;line-height:1.428571}
+/* 标题默认省略号截断；只有选中的标签、且文字确实显示不全时才走马灯（data-marquee=1）。
+   走马灯是持续向左滚：内层文字保持全文宽度，并在它右边绝对定位一份同样的文字；
+   第一份滚出左边时，第二份正好接上，循环没有空白，也不左右回摆。
+   减弱动效偏好由 JS 判断，那种情况下不启用 data-marquee，仍是普通省略号。 */
+.dsh-stabs__label{min-width:0;overflow:hidden;white-space:nowrap;font-weight:400;line-height:1.428571}
+.dsh-stabs__labelText{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:inherit}
+.dsh-stabs__label[data-marquee="1"] .dsh-stabs__labelText{display:inline-block;position:relative;width:max-content;max-width:none;overflow:visible;text-overflow:clip;animation:dsh-stabs-marquee var(--dsh-stabs-marquee-duration,8000ms) linear infinite;will-change:transform}
+.dsh-stabs__labelGhost{position:absolute;top:0;left:calc(100% + 40px);white-space:nowrap;pointer-events:none}
+@keyframes dsh-stabs-marquee{from{transform:translateX(0)}to{transform:translateX(calc(-100% - 40px))}}
 .dsh-stabs__close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.15em;height:1.15em;min-width:16px;min-height:16px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;opacity:.55;transition:opacity .12s ease,background .12s ease,color .12s ease}
 .dsh-stabs__tab:hover .dsh-stabs__close{opacity:.9}
 .dsh-stabs__close:hover{opacity:1;background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);color:var(--dsw-alias-label-primary)}
@@ -1140,8 +1172,9 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__history[aria-expanded="true"] .dsh-stabs__glyph{transform:rotate(180deg)}
 .dsh-stabs__glyph{display:block;flex:none;width:1em;height:1em}
 .dsh-stabs__close .dsh-stabs__glyph{width:.85em;height:.85em}
-/* DS 鲨鱼：默认色（深色主题即白色）＝已读，状态绿＝未读，状态红＝出错；同一份原生图形，只换颜色。 */
+/* DS 鲨鱼：状态黄＝等待选择，状态绿＝未读，状态红＝出错，默认色（深色主题即白色）＝已读；同一份原生图形，只换颜色。 */
 .dsh-stabs__fish{flex:none;display:inline-flex;align-items:center;color:var(--dsw-alias-label-primary);opacity:.82}
+.dsh-stabs__fish--answer{color:var(--dsw-alias-state-warn-primary);opacity:1}
 .dsh-stabs__fish--unread{color:var(--dsw-alias-state-success-primary);opacity:1}
 .dsh-stabs__fish--failed{color:var(--dsw-alias-state-error-primary);opacity:1}
 .dsh-stabs__fish svg{display:block;width:1.1em;height:1.1em}
@@ -1166,7 +1199,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 @keyframes dsh-stabs-menu-in-left{from{opacity:0;transform:translate(-6px,-3px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes dsh-stabs-menu-in-right{from{opacity:0;transform:translate(6px,-3px) scale(.985)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.dsh-stabs__menu{animation:none}}
-.dsh-stabs__menuTitle{padding:4px 6px;color:var(--dsw-alias-label-secondary);font-size:.78em;letter-spacing:.06em;text-transform:uppercase}
 .dsh-stabs__menuGroup{padding:6px 6px 2px;color:var(--dsw-alias-label-secondary);font-size:.78em;letter-spacing:.04em}
 .dsh-stabs__menuRow{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:1em;line-height:1.3;text-align:left;cursor:pointer}
 .dsh-stabs__menuRow:hover{background:var(--dsw-alias-bg-layer-2)}
@@ -1179,6 +1211,33 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__menuEmpty{padding:6px;color:var(--dsw-alias-label-secondary);font-size:.85em}
 .dsh-stabs-cfg{display:flex;flex-direction:column;gap:10px;margin:8px 0 4px;font:inherit}
 .dsh-stabs-cfg__title{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:600;letter-spacing:.02em}
+.dsh-stabs-cfg__about{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+.dsh-stabs-cfg__aboutHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dsh-stabs-cfg__aboutTitle{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.dsh-stabs-cfg__aboutHint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-secondary);text-decoration:none}
+.dsh-stabs-cfg__aboutHint:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}
+.dsh-stabs-cfg__badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:1px 0 2px}
+.dsh-stabs-cfg__badge{position:relative;display:inline-flex;align-items:stretch;height:20px;border-radius:3px;overflow:hidden;text-decoration:none !important;font:500 11px/20px Verdana,Geneva,'DejaVu Sans',sans-serif;letter-spacing:.01em;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.12);transition:filter .12s ease}
+.dsh-stabs-cfg__badge::after{content:'';position:absolute;inset:0;background:linear-gradient(to bottom,rgba(255,255,255,.12),rgba(0,0,0,.12));pointer-events:none}
+.dsh-stabs-cfg__badge:hover{filter:brightness(1.08);text-decoration:none}
+.dsh-stabs-cfg__badgeSide{display:inline-flex;align-items:center;gap:4px;padding:0 6px 0 5px}
+.dsh-stabs-cfg__badgeSide--value{padding:0 6px;font-weight:700}
+.dsh-stabs-cfg__badgeIcon{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;flex:none}
+.dsh-stabs-cfg__badgeIcon svg{display:block;width:12px;height:12px}
+.dsh-stabs-cfg__badge--npm .dsh-stabs-cfg__badgeSide:first-child{background:#555;color:#fff}
+.dsh-stabs-cfg__badge--npm .dsh-stabs-cfg__badgeSide--value{background:#4b0;color:#fff}
+.dsh-stabs-cfg__badge--stars{background:#fcfcfc;color:#333;box-shadow:0 0 0 1px #d5d5d5}
+.dsh-stabs-cfg__badge--stars .dsh-stabs-cfg__badgeSide:first-child{background:#fcfcfc}
+.dsh-stabs-cfg__badge--stars .dsh-stabs-cfg__badgeSide--value{background:#fafafa;color:#333;box-shadow:inset 1px 0 0 rgba(0,0,0,.06)}
+.dsh-stabs-cfg__badge--dshfind .dsh-stabs-cfg__badgeSide:first-child{background:#3f3f46;color:#fff}
+.dsh-stabs-cfg__badge--dshfind .dsh-stabs-cfg__badgeSide--value{background:#4f6ef7;color:#fff}
+.dsh-stabs-cfg__links{display:flex;flex-direction:column}
+.dsh-stabs-cfg__link{display:flex;align-items:baseline;gap:7px;padding:4px 0;color:inherit;text-decoration:none}
+.dsh-stabs-cfg__link + .dsh-stabs-cfg__link{border-top:1px solid color-mix(in srgb,var(--dsw-alias-border-l1) 65%,transparent)}
+.dsh-stabs-cfg__linkLabel{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.5}
+.dsh-stabs-cfg__linkValue{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-primary);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.dsh-stabs-cfg__link:hover .dsh-stabs-cfg__linkValue{text-decoration:underline;color:var(--dsw-alias-brand-primary)}
+.dsh-stabs-cfg__linkArrow{flex:none;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.5}
 .dsh-stabs-cfg__row{display:flex;flex-direction:column;gap:3px}
 .dsh-stabs-cfg__inline{display:flex;align-items:center;gap:8px}
 .dsh-stabs-cfg__label{font-size:13px;line-height:1.4;color:var(--dsw-alias-label-primary)}
@@ -1448,8 +1507,64 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           prevIdsRef.current = new Set(visible.map((row) => row.id))
         })
 
+        /**
+         * 选中的会话标签如果标题显示不全，就让文字在标签内来回滚动（走马灯）；其它标签保持省略号。
+         * 用内层文字块的 `scrollWidth`（全文宽）减去标签的 `clientWidth`（可见宽）得到滚动距离。
+         * 这几个 Hook 同样要在下面的提前 return 之前：冷启动快照先空后有，Hook 数量不能变。
+         */
+        const activeId = snapshot?.currentId ?? null
+        const activeLabelRef = React.useRef(null)
+        const [marquee, setMarquee] = React.useState({ id: null, distance: 0, width: 0 })
+        const measureMarquee = React.useCallback(() => {
+          const node = activeLabelRef.current
+          let distance = 0
+          let fullWidth = 0
+          if (node !== null) {
+            const reduceMotion = typeof window.matchMedia === 'function'
+              && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            if (!reduceMotion) {
+              const textNode = node.firstElementChild
+              const active = node.getAttribute('data-marquee') === '1'
+              // 走马灯时内层按全文宽度排，用 offsetWidth（不含右侧的复制文字）量全文宽；
+              // 平时内层被限制在标签宽内，用 scrollWidth 量全文宽。
+              const width = textNode === null
+                ? node.scrollWidth
+                : active ? textNode.offsetWidth : textNode.scrollWidth
+              const overflow = width - node.clientWidth
+              if (overflow > 1) distance = Math.ceil(overflow)
+              fullWidth = width
+            }
+          }
+          setMarquee((prev) => (
+            prev.id === activeId && prev.distance === distance && prev.width === fullWidth
+              ? prev
+              : { id: activeId, distance, width: fullWidth }
+          ))
+        }, [activeId])
+        // 每次渲染后重新量：标题文字或选中会话变化不一定改变盒尺寸。
+        React.useEffect(() => { measureMarquee() })
+        // 盒宽变化（窗口 / 侧栏拖动、展开折叠、其他标签出现）和减弱动效偏好变化时重新量。
+        React.useEffect(() => {
+          const node = activeLabelRef.current
+          const observer = typeof ResizeObserver === 'function' && node !== null ? new ResizeObserver(measureMarquee) : null
+          if (observer) observer.observe(node)
+          window.addEventListener('resize', measureMarquee)
+          const motion = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+          if (motion && typeof motion.addEventListener === 'function') motion.addEventListener('change', measureMarquee)
+          let alive = true
+          if (typeof document !== 'undefined' && document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+            document.fonts.ready.then(() => { if (alive) measureMarquee() }).catch(() => {})
+          }
+          return () => {
+            alive = false
+            if (observer) observer.disconnect()
+            window.removeEventListener('resize', measureMarquee)
+            if (motion && typeof motion.removeEventListener === 'function') motion.removeEventListener('change', measureMarquee)
+          }
+        }, [activeId, snapshot, expanded, config, measureMarquee])
+
         if (totalKnown === 0) {
-          return h(React.Fragment, null, h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT))
+            return h(React.Fragment, null, h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT))
         }
         // `>`：有溢出时出现；展开后仍然在（再点一次收回去）。
         const showMore = expanded || overflowRaw.length > 0
@@ -1489,11 +1604,16 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             : {}),
         }
 
-        const tabNodes = visible.map((row, index) => h('div', {
+        const tabNodes = visible.map((row, index) => {
+          const isActive = row.id === activeId
+          const marqueeOn = isActive && marquee.id === activeId && marquee.distance > 0
+          const marqueeCycle = marquee.width + 40
+          const marqueeDuration = Math.max(4200, Math.min(18000, Math.round((marqueeCycle / 70) * 1000)))
+          return h('div', {
           key: row.id,
           className: 'dsh-stabs__tab',
           'data-state': row.state,
-          'data-active': row.id === snapshot?.currentId ? 'true' : undefined,
+          'data-active': isActive ? 'true' : undefined,
           'data-fresh': freshIds.has(row.id) ? '1' : undefined,
           style: freshIds.has(row.id) ? { animationDelay: `${Math.min(index, 8) * 26}ms` } : undefined,
           title: tooltipOf(row, t),
@@ -1507,7 +1627,16 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           },
         },
         h(StateIcon, { state: row.state }),
-        h('span', { className: 'dsh-stabs__label' }, row.title),
+        h('span', {
+          className: 'dsh-stabs__label',
+          'data-marquee': marqueeOn ? '1' : undefined,
+          ref: isActive ? activeLabelRef : undefined,
+          style: marqueeOn ? {
+            '--dsh-stabs-marquee-duration': `${marqueeDuration}ms`,
+          } : undefined,
+        }, h('span', { className: 'dsh-stabs__labelText' },
+          row.title,
+          marqueeOn ? h('span', { className: 'dsh-stabs__labelGhost', 'aria-hidden': 'true' }, row.title) : null)),
         h('button', {
           type: 'button',
           className: 'dsh-stabs__close',
@@ -1517,7 +1646,8 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             event.stopPropagation()
             closeTab(row.id)
           },
-        }, h(CloseIcon))))
+        }, h(CloseIcon)))
+        })
 
         /** 一行可点的会话（∨ 面板里的三段共用）。 */
         const sessionButton = (row, keyPrefix) => h('button', {
@@ -1532,8 +1662,8 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         row.workspace === '' ? null : h('span', { className: 'dsh-stabs__menuWorkspace' }, row.workspace))
 
         /**
-         * `∨` 里是**全部被隐藏的会话**：放不下的（未展开时）+ 过去的 + 已关闭的，
-         * 按 id 去重，顺序即优先级。
+         * `∨` 里按组列出隐藏的会话：放不下的（未展开时）+ 过去的 + 本次启动里已关闭的，
+         * 按 id 去重，顺序即优先级；每组用自己的小标题，不再额外加一层总标题。
          */
         const onBar = new Set(visible.map((row) => row.id))
         const hiddenAll = []
@@ -1549,7 +1679,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 
         const menuNodes = []
         if (menuOpen === 'history') {
-          menuNodes.push(h('div', { key: 'h-history', className: 'dsh-stabs__menuTitle' }, t('menu.hidden')))
           if (hiddenAll.length === 0) {
             menuNodes.push(h('div', {
               key: 'history-empty',
@@ -1660,6 +1789,25 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 
     // ── 插件详情页的设置区块 ───────────────────────────────────────────────────
 
+    /** 徽章图标：内联 SVG，不依赖外网图片，深浅主题都跟着 currentColor 走。 */
+    const BADGE_ICONS = {
+      npm: h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' },
+        h('path', { d: 'M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z' })),
+      stars: h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' },
+        h('path', { d: 'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12' })),
+      dshfind: h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' },
+        h('path', { d: 'M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2z' })),
+    }
+
+    /** 徽章计数格式：0 → "0"，241 → "241"，5600 → "5.6k"，1400000 → "1.4M"。 */
+    function formatBadgeCount(value) {
+      if (value === undefined) return '…'
+      if (value === null || typeof value !== 'number' || !Number.isFinite(value) || value < 0) return '—'
+      if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`
+      if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
+      return String(Math.round(value))
+    }
+
     /**
      * 生成设置面板组件（挂在 `plugins.bundle.config`，key = 包名）。
      * @param {object} deps 依赖：配置仓库、写入配置、文案。
@@ -1670,6 +1818,25 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
       function SettingsPanel() {
         const config = useSyncExternalStore(configStore.subscribe, configStore.getSnapshot)
         const t = deps.translate()
+        const [stats, setStats] = React.useState({ npm: undefined, stars: undefined })
+        React.useEffect(() => {
+          let alive = true
+          const load = async (url, key, pick) => {
+            try {
+              const response = await fetch(url, { headers: { Accept: 'application/json' } })
+              if (!response.ok) throw new Error('bad status')
+              const data = await response.json()
+              const value = pick(data)
+              if (!alive) return
+              setStats((prev) => ({ ...prev, [key]: typeof value === 'number' && Number.isFinite(value) ? value : null }))
+            } catch {
+              if (alive) setStats((prev) => ({ ...prev, [key]: null }))
+            }
+          }
+          load(NPM_DOWNLOADS_API, 'npm', (data) => data?.downloads)
+          load(GITHUB_API, 'stars', (data) => data?.stargazers_count)
+          return () => { alive = false }
+        }, [])
         const visibleOptions = []
         for (let n = MIN_VISIBLE_TABS; n <= MAX_VISIBLE_TABS; n += 1) {
           visibleOptions.push(h('option', { key: n, value: String(n) }, t('cfg.unit', { n })))
@@ -1713,10 +1880,51 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               'data-reset-key': key,
               onClick: () => { setConfig({ [key]: fallback }) },
             }, t('cfg.reset'))))
+        /** 插件信息卡的一行：左边标签，中间地址，右边外链箭头；整行可点。 */
+        const infoLink = (label, value, href) => h('a', {
+          className: 'dsh-stabs-cfg__link',
+          href,
+          target: '_blank',
+          rel: 'noreferrer',
+          title: href,
+        },
+        h('span', { className: 'dsh-stabs-cfg__linkLabel' }, label),
+        h('span', { className: 'dsh-stabs-cfg__linkValue' }, value),
+        h('span', { className: 'dsh-stabs-cfg__linkArrow', 'aria-hidden': 'true' }, '↗'))
+        /** 盾牌式徽章：左半标签 + 右半计数，整枚可点；数据加载中显示 …，失败显示 —。 */
+        const badgeLink = (kind, href, title, label, value) => h('a', {
+          className: `dsh-stabs-cfg__badge dsh-stabs-cfg__badge--${kind}`,
+          href,
+          target: '_blank',
+          rel: 'noreferrer',
+          title,
+        },
+        h('span', { className: 'dsh-stabs-cfg__badgeSide' },
+          h('span', { className: 'dsh-stabs-cfg__badgeIcon' }, BADGE_ICONS[kind]),
+          label),
+        h('span', { className: 'dsh-stabs-cfg__badgeSide dsh-stabs-cfg__badgeSide--value' }, value))
         return h(React.Fragment, null,
           h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT),
           h('div', { className: 'dsh-stabs-cfg' },
             h('h4', { className: 'dsh-stabs-cfg__title' }, t('cfg.title')),
+            h('div', { className: 'dsh-stabs-cfg__about' },
+              h('div', { className: 'dsh-stabs-cfg__aboutHead' },
+                h('span', { className: 'dsh-stabs-cfg__aboutTitle' }, t('cfg.about')),
+                h('a', {
+                  className: 'dsh-stabs-cfg__aboutHint',
+                  href: ISSUES_URL,
+                  target: '_blank',
+                  rel: 'noreferrer',
+                  title: ISSUES_URL,
+                }, t('cfg.aboutHint'))),
+              h('div', { className: 'dsh-stabs-cfg__badges' },
+                badgeLink('npm', NPM_URL, t('cfg.badgeNpmTitle'), t('cfg.badgeNpm'), formatBadgeCount(stats.npm)),
+                badgeLink('stars', REPO_URL, t('cfg.badgeStarsTitle'), t('cfg.badgeStars'), formatBadgeCount(stats.stars)),
+                badgeLink('dshfind', t('cfg.dshfindUrl'), t('cfg.dshfindUrl'), t('cfg.dshfind'), t('cfg.dshfindValue'))),
+              h('div', { className: 'dsh-stabs-cfg__links' },
+                infoLink(t('cfg.repo'), 'zhufei1000/dsh-titlebar-tabs', REPO_URL),
+                infoLink(t('cfg.npm'), 'dsh-titlebar-tabs', NPM_URL),
+                infoLink(t('cfg.pr'), t('cfg.prValue'), PULLS_URL))),
             h('div', { className: 'dsh-stabs-cfg__row' },
               h('span', { className: 'dsh-stabs-cfg__label' }, t('cfg.caption')),
               h('span', { className: 'dsh-stabs-cfg__hint' }, t('cfg.captionHint')),
@@ -1810,7 +2018,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const state = { rowsStore: null, configStore: null, closedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.3.0',
+            version: '0.4.0',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -1841,8 +2049,12 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             })()
           /** 可选的待交互子服务。 */
           const pendingOf = () => safeRead(uiSession, 'pendingInteractions')
-          const configStore = createStore(normalizeConfig(readJson(CONFIG_KEY, null) ?? readJson(LEGACY_CONFIG_KEY, null)))
-          const closedStore = createStore(normalizeClosed(readJson(CLOSED_KEY, null) ?? readJson(LEGACY_CLOSED_KEY, null)))
+          const configStore = createStore(normalizeConfig(readJson(CONFIG_KEY, null)))
+          /**
+           * 本次启动（页面加载）期间关掉的标签。只放内存，不读也不写 localStorage：
+           * 刷新或重启后清空，那些会话按正常规则重新出现，不再列进「已关闭的会话」。
+           */
+          const closedStore = createStore({})
           const langStore = createStore(currentLanguage(ctx))
           const rowsStore = createStore(EMPTY_SNAPSHOT)
           state.rowsStore = rowsStore
@@ -2046,7 +2258,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             if (typeof sessionId !== 'string' || sessionId === '') return
             const next = { ...closedStore.getSnapshot(), [sessionId]: Date.now() }
             closedStore.set(normalizeClosed(next))
-            writeJson(CLOSED_KEY, closedStore.getSnapshot())
             recompute()
           }
 
@@ -2057,7 +2268,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             const next = { ...current }
             delete next[sessionId]
             closedStore.set(normalizeClosed(next))
-            writeJson(CLOSED_KEY, closedStore.getSnapshot())
             recompute()
           }
 
@@ -2091,7 +2301,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             }
           }
           try {
-            register('shell.overlay', { id: 'session-tabs-chrome', order: 6 }, createTabsBar(deps, 'chrome'))
+            register('shell.overlay', { id: 'titlebar-tabs-chrome', order: 6 }, createTabsBar(deps, 'chrome'))
             register('conversation.header.leading', {}, createTabsBar(deps, 'header'))
             register('plugins.bundle.config', { key: NS }, createSettingsPanel(deps))
           } catch (error) {
@@ -2152,7 +2362,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.3.0',
+              version: '0.4.0',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
