@@ -72,7 +72,7 @@ plugin_manager install_bundle  link:<本目录绝对路径>
 | `locale/*.json` | 插件管理页的标题、描述与详情页（zh / en） |
 | `icon.svg` | 插件图标 |
 | `docs/DETAIL.md` | 行为细节（也是插件详情页的内容） |
-| `test/model.test.mjs` | 纯逻辑回归测试（21 条：排序 / 未读 / 出错 / 截断 / 关闭恢复 / 历史窗口 / 侧栏定位 / 坏数据） |
+| `test/model.test.mjs` | 纯逻辑回归测试（22 条：排序 / 未读 / 出错 / 截断 / 关闭恢复 / 历史窗口 / 侧栏定位 / 坏数据） |
 | `tools/harness/` | 渲染夹具：真 React + 真 client.js，headless 截图与交互断言（开发用，**不随包发布**） |
 
 ## 兼容
