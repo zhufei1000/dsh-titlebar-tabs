@@ -332,6 +332,42 @@ test('runStartedAt 决定进行中会话的先后：越晚开始越靠前', () =
   eq(rows.map((item) => item.id), ['z', 'x', 'y'])
 })
 
+test('进行中排序用 lastPromptAt，不被运行中的 updatedAt 活动时间干扰', () => {
+  const T17 = new Date(2026, 11, 14, 20, 17, 0).getTime()
+  const T18 = T17 + MINUTE
+  const task17 = row('task-17m', {
+    running: true,
+    // 17 分开始但一直有输出，活动时间比 18 分开始的会话还新。
+    updatedAt: T18 + 5 * MINUTE,
+    projectionValues: { sessionListMetadata: { blank: false, lastPromptAt: T17 } },
+  })
+  const task18 = row('task-18m', {
+    running: true,
+    updatedAt: T18,
+    projectionValues: { sessionListMetadata: { blank: false, lastPromptAt: T18 } },
+  })
+  const list = listOf([task17, task18])
+  const map = new Map()
+  assert.equal(model.trackRunStarts(map, list, NOW), true)
+  eq(map.get('task-17m'), T17)
+  eq(map.get('task-18m'), T18)
+  const { rows } = model.deriveRows({ list, runStartedAt: map, config: {} })
+  eq(rows.map((item) => item.id), ['task-18m', 'task-17m'])
+
+  // 较早开始的会话继续产出活动：updatedAt 变大，但排序和开始时间不应被它带跑。
+  const laterActivity = listOf([
+    row('task-17m', {
+      running: true,
+      updatedAt: NOW,
+      projectionValues: { sessionListMetadata: { blank: false, lastPromptAt: T17 } },
+    }),
+    task18,
+  ])
+  assert.equal(model.trackRunStarts(map, laterActivity, NOW), false)
+  const after = model.deriveRows({ list: laterActivity, runStartedAt: map, config: {} })
+  eq(after.rows.map((item) => item.id), ['task-18m', 'task-17m'])
+})
+
 test('splitRows 截出顶栏与 > 面板两段，并把条数夹进范围', () => {
   const rows = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
   eq(model.splitRows(rows, 2).visible.map((item) => item.id), ['a', 'b'])

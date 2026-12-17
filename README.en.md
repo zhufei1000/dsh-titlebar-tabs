@@ -4,6 +4,8 @@
 [![GitHub stars](https://img.shields.io/github/stars/zhufei1000/dsh-titlebar-tabs?style=social)](https://github.com/zhufei1000/dsh-titlebar-tabs)
 [![dshfind](https://dshfind.com/api/badge/zhufei1000/dsh-titlebar-tabs)](https://dshfind.com/en/plugins/zhufei1000/dsh-titlebar-tabs?ref=badge)
 
+[简体中文](https://github.com/zhufei1000/dsh-titlebar-tabs/blob/main/README.md) | **English**
+
 Session tabs in the DeepSeek Harness titlebar. Five states read at a glance:
 
 | State | Icon |

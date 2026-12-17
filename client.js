@@ -593,7 +593,7 @@ window.__ModuleLoader__.load({
         if (row.blank === true && (state === STATE_UNREAD || state === STATE_READ || state === STATE_FAILED)) continue
 
         const updatedAt = Number.isFinite(row.updatedAt) ? row.updatedAt : 0
-        const startedAt = starts.has(id) ? starts.get(id) : updatedAt
+        const startedAt = starts.has(id) ? starts.get(id) : runStartOf(row, updatedAt)
         const item = {
           id,
           title: titleOf(row),
@@ -685,7 +685,7 @@ window.__ModuleLoader__.load({
         if (Object.hasOwn(closed, id)) continue
         const updatedAt = Number.isFinite(row.updatedAt) ? row.updatedAt : 0
         if (updatedAt < since) continue
-        const startedAt = starts.has(id) ? starts.get(id) : updatedAt
+        const startedAt = starts.has(id) ? starts.get(id) : runStartOf(row, updatedAt)
         rows.push({
           id,
           title: titleOf(row),
@@ -817,9 +817,44 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 维护「本轮运行开始时间」表：首次观测到某会话在跑时记下它当时的 updatedAt
-     * （宿主把 updatedAt 定义为 `max(createdAt, lastPromptAt)`，对正在跑的会话
-     * 基本就是这一轮的开始时刻），停止运行后删掉。
+     * 这一轮运行对应的最近一次「人类输入」时间。
+     *
+     * 新版宿主把 `updatedAt` 写成最近活动的最大值（运行中的回复/工具输出也会推高它），
+     * 不能再拿它当开始时间。列表行里随投影带出的
+     * `projectionValues.sessionListMetadata.lastPromptAt` 才是用户发出这一轮输入的时刻；
+     * 旧宿主或投影尚未到达时返回 null，由调用方回落到 `updatedAt`。
+     * @param {object} row 会话行。
+     * @returns {number|null} 最近一次人类输入时间；读不到时为 null。
+     */
+    function lastPromptAtOf(row) {
+      const candidates = [
+        row?.projectionValues?.sessionListMetadata?.lastPromptAt,
+        row?.sessionListMetadata?.lastPromptAt,
+        row?.lastPromptAt,
+      ]
+      for (const value of candidates) {
+        if (typeof value === 'number' && Number.isFinite(value)) return value
+      }
+      return null
+    }
+
+    /**
+     * 本轮运行开始时间的兜底读取：优先人类输入时间，其次 `updatedAt`，最后 `now`。
+     * @param {object} row 会话行。
+     * @param {number} fallback 兜底时间戳。
+     * @returns {number} 开始时间。
+     */
+    function runStartOf(row, fallback) {
+      const promptAt = lastPromptAtOf(row)
+      if (promptAt !== null) return promptAt
+      return Number.isFinite(row?.updatedAt) ? row.updatedAt : fallback
+    }
+
+    /**
+     * 维护「本轮运行开始时间」表：首次观测到某会话在跑时优先记下它的 lastPromptAt；
+     * 宿主把用户输入投影进列表，因此这正好是 17 分 / 18 分那两轮的开始时刻。
+     * `updatedAt` 会随运行中的活动增长，只在没有 lastPromptAt 的旧宿主里作为兜底。
+     * 同一会话在跑期间 lastPromptAt 变了（又发了一轮），同步更新表；停止运行后删掉。
      * @param {Map<string, number>} map 表（原地修改）。
      * @param {object} list `sessions.list` 快照。
      * @param {number} now 兜底时间戳。
@@ -834,8 +869,13 @@ window.__ModuleLoader__.load({
       for (const [id, row] of Object.entries(byId)) {
         if (!runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined)) continue
         seen.add(id)
+        const promptAt = lastPromptAtOf(row)
         if (!map.has(id)) {
-          map.set(id, Number.isFinite(row.updatedAt) ? row.updatedAt : now)
+          map.set(id, runStartOf(row, now))
+          changed = true
+        } else if (promptAt !== null && map.get(id) !== promptAt) {
+          // 投影后到，或同一会话在运行中又收到一轮人类输入：换成真实开始时间。
+          map.set(id, promptAt)
           changed = true
         }
       }
@@ -2018,7 +2058,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const state = { rowsStore: null, configStore: null, closedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.4.0',
+            version: '0.4.1',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -2362,7 +2402,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.4.0',
+              version: '0.4.1',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),

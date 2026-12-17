@@ -1,8 +1,8 @@
 {
   "name": "dsh-titlebar-tabs",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
-  "description": "DeepSeek Harness 顶部会话标签条：进行中（蓝色鲸尾摆动）/ 待选择（黄色鲨鱼）/ 出错（红鲨鱼）/ 完成未读（绿鲨鱼）/ 已读（默认色鲨鱼）的会话按优先级排在最前，进行中按开始时间从晚到早排（越晚开始越靠前），放不下的用 > 一条条拉出来，∨ 分组列出隐藏的会话（已关闭的会话只在本次启动内保留，刷新或重启后清空），每个标签可单独关闭，点击标签直接跳转并把左侧栏滚到该会话。设置里可调开头标题颜色（默认绿）、字体大小（默认跟随应用）与选中会话条外框颜色（默认蓝）。",
+  "description": "DeepSeek Harness 顶部标题栏会话标签条（五态图标 / 进行中按开始时间倒序 / 标题走马灯 / 可调外观）。 Session tabs in the DeepSeek Harness titlebar with five status icons, newest-first running order, marquee titles and appearance settings.",
   "keywords": [
     "dsh",
     "dsh-plugin",

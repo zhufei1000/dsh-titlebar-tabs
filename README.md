@@ -4,6 +4,8 @@
 [![GitHub stars](https://img.shields.io/github/stars/zhufei1000/dsh-titlebar-tabs?style=social)](https://github.com/zhufei1000/dsh-titlebar-tabs)
 [![dshfind](https://dshfind.com/api/badge/zhufei1000/dsh-titlebar-tabs)](https://dshfind.com/zh/plugins/zhufei1000/dsh-titlebar-tabs?ref=badge)
 
+**简体中文** | [English](https://github.com/zhufei1000/dsh-titlebar-tabs/blob/main/README.en.md)
+
 DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面是当前相关的会话；五种状态一眼分开：
 
 | 状态 | 图标 |
@@ -13,6 +15,8 @@ DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面
 | 完成但出错 | ![红色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-failed.svg) **红色鲨鱼** |
 | 完成未读 | ![绿色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-unread.svg) **绿色鲨鱼** |
 | 已完成已读 | ![默认色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-read.svg) **默认色鲨鱼**（深色主题下即白色） |
+
+**English:** A compact **Session tab strip for the DeepSeek Harness titlebar**. Five status icons — a running whale tail, an amber shark while waiting for you, plus red, green and default-colour sharks for failed, unread and read Sessions — make every Session readable at a glance. Running Sessions sort newest start first. Click a tab to jump to its Session and scroll the sidebar to match; use `>` and `∨` for overflow and history; selected long titles scroll in a marquee; tune caption, font, outline, tab counts, history and sidebar behaviour in Settings. Live npm downloads, GitHub Stars and dshfind badges sit in the settings card. Install with `dsh plugin --profile desktop add dsh-titlebar-tabs`. [Full English README →](https://github.com/zhufei1000/dsh-titlebar-tabs/blob/main/README.en.md)
 
 顺序是「等你动手 > 在跑 > 出错 > 未读 > 已读」，在跑的按这一轮开始时间从晚到早排（越晚开始越靠前）。
 
@@ -72,7 +76,7 @@ plugin_manager install_bundle  link:<本目录绝对路径>
 | `locale/*.json` | 插件管理页的标题、描述与详情页（zh / en） |
 | `icon.svg` | 插件图标 |
 | `docs/DETAIL.md` | 行为细节（也是插件详情页的内容） |
-| `test/model.test.mjs` | 纯逻辑回归测试（22 条：排序 / 未读 / 出错 / 截断 / 关闭恢复 / 历史窗口 / 侧栏定位 / 坏数据） |
+| `test/model.test.mjs` | 纯逻辑回归测试（23 条：排序 / 未读 / 出错 / 截断 / 关闭恢复 / 历史窗口 / 侧栏定位 / 坏数据） |
 | `tools/harness/` | 渲染夹具：真 React + 真 client.js，headless 截图与交互断言（开发用，**不随包发布**） |
 
 ## 兼容

@@ -17,8 +17,8 @@
       "name": "dsh-titlebar-tabs",
       "title": { "en": "Titlebar Tabs", "zh": "会话标签条" },
       "description": {
-        "en": "Session tabs in the titlebar: running, waiting, failed, unread and read Sessions stay one click away, with adjustable caption color, font size and selected-tab outline.",
-        "zh": "标题栏里的会话标签条：进行中、等待选择、出错、完成未读与已读的会话各占一格，点一下就跳过去；标题颜色、字体大小和选中外框颜色都可以调。"
+        "en": "Session tabs in the DSH titlebar: five status icons, newest-first running order, marquee titles, overflow and history menus, and caption, font, outline and tab-count settings.",
+        "zh": "DSH 顶部标题栏里的会话标签条：五种状态各有图标，进行中按开始时间从晚到早排，支持选中标题走马灯、溢出与历史分组，以及标题颜色、字体大小、外框颜色和标签数量等设置。"
       },
       "icon": "https://raw.githubusercontent.com/zhufei1000/dsh-titlebar-tabs/main/assets/icon-180.png",
       "author": "zhufei1000",
@@ -32,8 +32,8 @@
       },
       "versions": [
         {
-          "version": "0.4.0",
-          "publishTimestamp": 1797395331,
+          "version": "0.4.1",
+          "publishTimestamp": 1797515944,
           "source": { "type": "npm" },
           "engines": { "dsh": ">=0.3.0-rc.1" }
         }
