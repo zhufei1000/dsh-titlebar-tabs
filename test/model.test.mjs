@@ -12,7 +12,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 
@@ -379,6 +379,27 @@ test('splitRows 截出顶栏与 > 面板两段，并把条数夹进范围', () =
   assert.equal(model.splitRows(rows, 0).overflow.length, 3)
 })
 
+test('pageRows 每次移动一格，并夹在首尾页内', () => {
+  const rows = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
+  const first = model.pageRows(rows, 0, 2)
+  eq(first.visible.map((item) => item.id), ['a', 'b'])
+  eq(first.before, [])
+  eq(first.after.map((item) => item.id), ['c', 'd'])
+  assert.equal(first.start, 0)
+  assert.equal(first.maxStart, 2)
+
+  const middle = model.pageRows(rows, 1, 2)
+  eq(middle.visible.map((item) => item.id), ['b', 'c'])
+  eq(middle.before.map((item) => item.id), ['a'])
+  eq(middle.after.map((item) => item.id), ['d'])
+
+  const last = model.pageRows(rows, 99, 2)
+  eq(last.visible.map((item) => item.id), ['c', 'd'])
+  assert.equal(last.start, 2)
+  assert.equal(model.pageRows(rows, -3, 2).start, 0)
+  assert.equal(model.pageRows(rows, 0, 999).maxStart, 0)
+})
+
 test('过去的会话：只取回看窗口内、不在顶栏上、未关闭未归档的会话', () => {
   const list = listOf([
     row('onbar', { updatedAt: NOW - HOUR }),
@@ -556,4 +577,19 @@ test('损坏的快照不会抛错', () => {
   eq(model.deriveRows({ list: { byId: { bad: null } } }).rows, [])
   eq(model.deriveHistory({}), [])
   eq(model.deriveHistory({ list: { byId: { bad: null } } }), [])
+})
+
+test('发布元数据、版本和本地化详情路径保持一致', () => {
+  const root = new URL('../', import.meta.url)
+  const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+  assert.ok(SOURCE.includes(`version: '${pkg.version}'`), 'client.js 的诊断版本号应与 package.json 一致')
+
+  const zh = JSON.parse(readFileSync(new URL('locale/zh.json', root), 'utf8'))
+  const en = JSON.parse(readFileSync(new URL('locale/en.json', root), 'utf8'))
+  assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
+  assert.deepEqual(Object.keys(zh.meta).sort(), Object.keys(en.meta).sort())
+  assert.equal(zh.meta.detail, 'docs/DETAIL.zh.md')
+  assert.equal(en.meta.detail, 'docs/DETAIL.md')
+  assert.equal(existsSync(new URL(zh.meta.detail, root)), true)
+  assert.equal(existsSync(new URL(en.meta.detail, root)), true)
 })

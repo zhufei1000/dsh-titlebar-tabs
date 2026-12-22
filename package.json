@@ -1,8 +1,8 @@
 {
   "name": "dsh-titlebar-tabs",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
-  "description": "DeepSeek Harness 顶部标题栏会话标签条（五态图标 / 进行中按开始时间倒序 / 标题走马灯 / 可调外观）。 Session tabs in the DeepSeek Harness titlebar with five status icons, newest-first running order, marquee titles and appearance settings.",
+  "description": "DeepSeek Harness 顶部标题栏会话标签条（五态图标 / 进行中按开始时间倒序 / 已读分割线与分页 / 标题走马灯 / 可调外观）。 Session tabs in the DeepSeek Harness titlebar with five status icons, newest-first running order, read-group paging and divider, marquee titles and appearance settings.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -48,10 +48,15 @@
     "icon.svg",
     "assets",
     "README.md",
-    "README.en.md"
+    "README.en.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node test/model.test.mjs"
+    "build": "node scripts/build-client.mjs",
+    "build:check": "node scripts/build-client.mjs --check",
+    "test": "npm run build:check && node test/model.test.mjs",
+    "test:ui": "npm run build:check && node test/browser.test.mjs",
+    "prepack": "npm run build:check"
   },
   "engines": {
     "node": ">=20",

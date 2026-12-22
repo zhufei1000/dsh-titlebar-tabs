@@ -19,28 +19,49 @@ Session tabs in the DeepSeek Harness titlebar. Five states read at a glance:
 Order is **needs-you > running > failed > unread > read**. Running Sessions are ordered by start time,
 newest first: the turn that started most recently sits furthest left.
 
-- **Overflow with `>`**: hidden Sessions are pulled out one at a time; press again to collapse. The button
-  only appears when something actually overflows.
-- **`∨`** groups the hidden Sessions: "No room on the bar" (the ones that did not fit), the past N days
+![Five session tabs in the DSH titlebar with status colours and overflow controls](docs/preview.svg)
+
+- **Overflow with `<` / `>`**: running, waiting, failed and unread Sessions always stay on the bar and keep
+  their width; each press moves only the completed-and-read group by one Session. These are pager buttons, not an expander;
+  the arrow disappears at the first / last page. A divider in the caption colour marks that group.
+- **`∨`** groups the hidden Sessions: the ones outside the current page, the past N days
   (2 by default, 1–30) grouped by calendar day, and tabs closed during this launch, restorable with one click.
   Closed-tab records live only in memory: a reload or restart clears them from the closed group.
 - **Click a tab** to jump to that Session and scroll the left sidebar to its row (expanding a collapsed
   workspace first). Turn this off in Settings if you prefer the sidebar to stay still.
 - **Hover** shows the title, workspace and state. Each tab closes on its own with `×`; a closed Session
   returns when it starts another turn.
+- **Keyboard support**: arrow keys move focus between tabs, `Home` / `End` jump to either edge, `Enter` /
+  Space opens the focused tab, `Delete` closes it, and `Esc` closes a panel and returns focus to its trigger.
+  Focus is always visible.
+- **Late or replaced shells**: if the titlebar menu or layout frame mounts late or is replaced, the plugin
+  re-measures instead of keeping a stale anchor.
+- **Multi-window sync**: settings changed in another DSH window arrive through the `storage` event.
 - **Selected tab**: when its title does not fit, the text scrolls continuously to the left and loops inside the tab (marquee).
   Other tabs keep the ellipsis. With reduced motion enabled it stays still and keeps the ellipsis.
 - **Windows desktop**: the caption and the first tab align with the right edge of the left sidebar and follow
   it while the sidebar is dragged or collapsed.
 - **Settings**: caption text; caption color (state green by default); font size (follows the app by default —
   the caption uses DSH's Font size setting, and Session tabs match the left sidebar's Session rows; pick a
-  fixed 9–20 px to override both); selected tab outline color (whale-tail blue by default); visible tabs
-  (1–12); finished Sessions listed (0–20); days kept in `∨` (1–30); sidebar scrolling; and "needs your
+  fixed 9–20 px to override both); selected tab outline color (whale-tail blue by default); tab budget
+  (1–12; priority states are always kept); finished Sessions listed (0–20); days kept in `∨` (1–30); sidebar scrolling; and "needs your
   choice" ahead of running.
 - **Plugin info**: the top of the settings block shows npm downloads, GitHub Stars, and dshfind badges,
   plus links to the GitHub repository, NPM package, and pull requests. The "Issues and PRs welcome" link
-  opens Issues. Badge counts load live and show `—` when unavailable; the links keep working. The same three
-  dynamic badges also sit at the top of the README.
+  opens Issues. Badge counts load on demand (cached for 10 minutes) and show `—` when unavailable; the links
+  keep working. The same three dynamic badges also sit at the top of the README.
+
+Opening the plugin detail page reads public counts from `api.npmjs.org` and `api.github.com`; no Session
+content is sent, the counts are cached for 10 minutes, and failures back off for 30 seconds.
+
+## What's new in 0.5.0
+
+- **Read divider**: a caption-coloured rule marks the first completed-and-read Session.
+- **Read-group paging**: `<` / `>` move one Session at a time; running, waiting, failed and unread Sessions stay on the bar.
+- **Frozen widths**: priority tab widths are locked before paging, so the read group cannot stretch or squeeze them; a window resize re-measures them.
+- **Smooth paging**: read pages slide and fade by direction instead of animating their width from zero.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full bilingual notes.
 
 ## Install
 
@@ -69,14 +90,34 @@ Use `link:` rather than `file:`: `file:` copies the package, so later edits do n
 
 | File | Purpose |
 |---|---|
-| `client.js` | browser half: row model, five state icons, titlebar, `>` expander, `∨` panel, Settings section, sidebar scrolling |
+| `client.js` | generated client bundle (single file; built by `npm run build`, still committed) |
+| `src/` | split client sources, concatenated into one factory in numbered order |
+| `scripts/build-client.mjs` | dependency-free single-file build and `--check` validation |
 | `index.js` | Host half: empty implementation that holds the plugin row |
 | `cordis.patch.yml` | bundle patch that inserts the `dsh-titlebar-tabs` row |
 | `locale/*.json` | plugin-manager title, description and detail page (zh / en) |
 | `icon.svg` | plugin icon |
-| `docs/DETAIL.md` | behaviour details (also the plugin detail page) |
+| `docs/DETAIL.md` | single-image plugin detail document |
+| `docs/DETAIL.zh.md` | Chinese single-image plugin detail document |
+| `docs/preview.svg` | feature image for the plugin detail page |
+| `docs/BEHAVIOR.md` | behaviour details (criteria, ordering, closing semantics, fallbacks) |
+| `CHANGELOG.md` | bilingual release history |
+| `docs/SPLIT.md` | P3 split plan, task breakdown and acceptance gates |
 | `test/model.test.mjs` | pure-logic regression tests |
+| `test/browser.test.mjs` | real Chromium / Edge keyboard, focus, layout-reconnect and pager smoke tests; `npm run test:ui` |
 | `tools/harness/` | render fixture: real React + real `client.js`, headless screenshots and interaction checks (development only, not shipped) |
+
+`client.js` is still the single file DSH loads. Its sources live in `src/` for maintenance and
+`npm run build` concatenates them back into the file; published packages do not include `src/` or `scripts/`.
+
+## Development
+
+```powershell
+npm run build       # src/ -> client.js
+npm run build:check # verify the generated file is current
+npm test            # 25 pure-logic tests
+npm run test:ui     # requires local Chrome / Edge
+```
 
 ## Compatibility
 

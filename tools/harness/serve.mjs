@@ -10,7 +10,7 @@
 
 import { createServer } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
-import { extname, join, normalize, sep } from 'node:path'
+import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -26,7 +26,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 }
 
-const server = createServer(async (request, response) => {
+const handler = async (request, response) => {
   try {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
     // 交互场景把结果 POST 回来：`--dump-dom` 在有些 Edge 版本上什么都不输出，落盘最稳。
@@ -54,8 +54,31 @@ const server = createServer(async (request, response) => {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
     response.end(`not found: ${String(error?.message ?? error)}`)
   }
-})
+}
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`harness: http://127.0.0.1:${PORT}/tools/harness/index.html`)
-})
+/**
+ * 启动夹具服务器。
+ * @param {number} [port] 监听端口；0 表示让系统分配。
+ * @returns {Promise<import('node:http').Server>} 已监听的服务器。
+ */
+export function startHarnessServer(port = PORT) {
+  return new Promise((resolveServer, reject) => {
+    const server = createServer(handler)
+    server.once('error', reject)
+    server.listen(port, '127.0.0.1', () => resolveServer(server))
+  })
+}
+
+const isCli = process.argv[1] !== undefined
+  && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
+
+if (isCli) {
+  startHarnessServer(Number(process.argv[2] ?? PORT))
+    .then((server) => {
+      console.log(`harness: http://127.0.0.1:${server.address().port}/tools/harness/index.html`)
+    })
+    .catch((error) => {
+      console.error(`harness failed: ${String(error?.message ?? error)}`)
+      process.exitCode = 1
+    })
+}

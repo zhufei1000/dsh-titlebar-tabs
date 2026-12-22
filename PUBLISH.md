@@ -9,7 +9,10 @@
 ## 1. 本地自检
 
 ```powershell
+npm run build
+npm run build:check
 npm test
+npm run test:ui   # 需要本机 Chrome / Edge
 node --check client.js
 node --check tools/harness/harness.js
 ```
@@ -27,7 +30,7 @@ node tools/harness/serve.mjs 7819
 **只在正式发布时递增**；本地修复、调试构建保持当前版本号不变。要改两处：
 
 - `package.json` 的 `version`
-- `client.js` 里 `__DSH_SESSION_TABS__.version`（两处）
+- `src/90-plugin.js` 里 `__DSH_SESSION_TABS__.version`（两处），然后 `npm run build`
 
 ## 3. GitHub
 

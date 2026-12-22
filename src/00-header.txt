@@ -1,0 +1,40 @@
+/**
+ * dsh-titlebar-tabs —— 客户端半（浏览器 bundle）
+ *
+ * 协议：DSH 的客户端模块系统用 classic `<script>` 加载本文件，脚本执行时只做一件事——
+ * 把自己注册进 `window.__ModuleLoader__`：
+ *
+ *   window.__ModuleLoader__.load({ id: '<包名>', factory: (require) => exports })
+ *
+ * 工厂在首次 require 时物化，并作为 Cordis 插件激活（apply + inject）。
+ * 所以这里不能出现 `import` / `export`，也不能依赖包外的相对路径。
+ *
+ * ## 数据流
+ *
+ *   sessions.list ─────────────┐
+ *   uiSession.pendingInteractions ─┼─▶ recompute() ─▶ 行模型（排序 / 分组 / 截断）─▶ store
+ *   workspaces.list（归档集合）──┘                                    │
+ *                                                              React useSyncExternalStore
+ *                                                                     ▼
+ *                                             顶部标签条（标题栏 / 会话顶栏两种变体）
+ *
+ * ## 五个状态与五个图标
+ *
+ * | 状态 | 判据 | 图标 |
+ * |---|---|---|
+ * | `running` 进行中 | `sessionStatus.running` 或行上的 `row.running` | 蓝色鲸鱼尾巴，左右摆（官方「深度求索中」同款） |
+ * | `answer` 等你选择 | `uiSession.pendingInteractions` 里这条会话有值 | 黄色鲨鱼 |
+ * | `failed` 出错 | `sessionStatus.completionFailed` | 红色鲨鱼 |
+ * | `unread` 完成未读 | `sessionStatus.completionUnread` 或本地运行边沿记账 | 绿色鲨鱼 |
+ * | `read` 已读 | 其余（有内容、没在跑、不待交互、没出错） | 默认色鲨鱼 |
+ *
+ * 排序见 {@link compareRows}：进行中永远排在最前，按「这轮对话开始时间」从晚到早排（越晚开始越靠前）。
+ *
+ * 关闭与恢复：`closedAt[sessionId]` 只记在本次启动（页面加载）的内存里；只有当这一轮对话的
+ * 起始时间**晚于**关闭时刻（= 关闭之后又开跑了一轮）时，标签才会自己回到顶栏。这样关掉一个
+ * 正在跑的会话不会让它立刻复活，而下一轮开工时它又会出现。关闭记录不落盘，刷新 / 重启后清空。
+ *
+ * 任何异常都只记日志：标签条绝不应当影响 DSH 本身。
+ *
+ * @module dsh-titlebar-tabs/client
+ */

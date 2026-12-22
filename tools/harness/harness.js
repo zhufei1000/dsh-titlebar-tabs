@@ -185,6 +185,9 @@ if (scene === 'history') {
   configValue.doneLimit = 2
   configValue.visibleTabs = 5
 }
+// 分页场景要让已完成且已读的分组进入首屏，才能验证分割线和左右翻页。
+// 优先级会话固定显示；这个数字只决定已读组每页的槽位。
+if (scene === 'pager' || scene === 'pager-next') configValue.visibleTabs = 7
 
 const ctx = {
   logger: { info() {}, warn() {}, error() {} },
@@ -342,7 +345,7 @@ async function boot() {
   installFakeSidebar()
   await new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = '../../client.js'
+    script.src = `../../client.js?harness=${Date.now()}`
     script.onload = resolve
     script.onerror = () => reject(new Error('client.js 加载失败'))
     document.body.append(script)
@@ -395,15 +398,13 @@ async function boot() {
       }
       uiSession.sessionStatus.set(next)
     },
-    openMore: () => click('.dsh-stabs--chrome .dsh-stabs__more'),
-    /** `>` 是展开器（不是菜单）：点一下把隐藏的标签拉出来，再点收回。 */
-    toggleExpanded: () => click('.dsh-stabs--chrome .dsh-stabs__more'),
+    /** `>` 是下一页：窗口移动一格，不是展开全部。 */
+    pageNext: () => click('.dsh-stabs--chrome .dsh-stabs__more'),
+    /** `<` 是上一页：窗口往回移动一格。 */
+    pagePrev: () => click('.dsh-stabs--chrome .dsh-stabs__prev'),
     /** 幂等：面板已经开着就别再点（否则会把它关掉）。 */
     openHistory: () => {
       if (document.querySelector('.dsh-stabs__menu') === null) click('.dsh-stabs--chrome .dsh-stabs__history')
-    },
-    openMoreMenu: () => {
-      if (document.querySelector('.dsh-stabs__menu') === null) click('.dsh-stabs--chrome .dsh-stabs__more')
     },
     closeTab: (id) => window.__DSH_SESSION_TABS__?.closeTab(id),
     restoreTab: (id) => window.__DSH_SESSION_TABS__?.restoreTab(id),
@@ -471,11 +472,6 @@ async function boot() {
   if (scene === 'menu') {
     await waitFor('.dsh-stabs--chrome .dsh-stabs__more')
     window.harness.openHistory()
-  }
-  if (scene === 'expanded') {
-    await waitFor('.dsh-stabs--chrome .dsh-stabs__more')
-    window.harness.toggleExpanded()
-    await tick(600)
   }
   if (scene === 'history') {
     await waitFor('.dsh-stabs--chrome .dsh-stabs__history')
@@ -679,7 +675,7 @@ async function boot() {
         })(),
         tabs: titles(),
         caption: document.querySelector('.dsh-stabs--chrome .dsh-stabs__caption')?.textContent,
-        more: document.querySelector('.dsh-stabs--chrome .dsh-stabs__moreCount')?.textContent,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
         history: document.querySelector('.dsh-stabs--chrome .dsh-stabs__history') !== null,
         snapshot: window.__DSH_SESSION_TABS__?.snapshot(),
       })
@@ -724,30 +720,29 @@ async function boot() {
         groupExpanded: document.querySelector('[data-row-key="workspace:w-default"] [aria-expanded]')?.getAttribute('aria-expanded'),
       })
 
-      // `>` = 展开器：点一下把被隐藏的标签拉出来（不是弹菜单）。
-      const beforeExpand = titles().length
-      window.harness.toggleExpanded()
+      // `<` / `>` = 分页滑条：点一下窗口移动一格，不是展开全部。
+      const beforePage = titles()
+      window.harness.pageNext()
       await tick(500)
-      record('expanded', {
-        before: beforeExpand,
-        after: titles().length,
-        menuOpen: document.querySelector('.dsh-stabs__menu') !== null,
-        moreCount: document.querySelector('.dsh-stabs--chrome .dsh-stabs__moreCount')?.textContent ?? null,
-        arrow: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more')?.getAttribute('aria-expanded'),
+      record('pagedNext', {
+        before: beforePage,
+        after: titles(),
+        prev: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev') !== null,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
       })
-      window.harness.toggleExpanded()
+      window.harness.pagePrev()
       await tick(300)
-      record('collapsed', {
-        tabs: titles().length,
-        arrow: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more')?.getAttribute('aria-expanded'),
-        moreCount: document.querySelector('.dsh-stabs--chrome .dsh-stabs__moreCount')?.textContent ?? null,
+      record('pagedBack', {
+        tabs: titles(),
+        prev: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev') !== null,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
       })
 
       click('.dsh-stabs--chrome .dsh-stabs__tab .dsh-stabs__close')
       await tick()
       record('afterClose', {
         tabs: titles(),
-        more: document.querySelector('.dsh-stabs--chrome .dsh-stabs__moreCount')?.textContent,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
         closed: window.__DSH_SESSION_TABS__?.closed(),
         closedStored: window.localStorage.getItem('dsh-titlebar-tabs:closed'),
       })
@@ -800,6 +795,239 @@ async function boot() {
     } catch {
       /* 忽略：截图与 DOM 里的 <pre> 仍然在 */
     }
+  }
+
+  if (scene === 'keyboard') {
+    const result = { scene: 'keyboard', steps: [], ok: false }
+    const record = (step, extra) => { result.steps.push({ step, ...extra }) }
+    const key = (node, value) => node.dispatchEvent(new KeyboardEvent('keydown', {
+      key: value,
+      bubbles: true,
+      cancelable: true,
+    }))
+    try {
+      await waitFor('.dsh-stabs--chrome .dsh-stabs__tabMain')
+      await tick(260)
+      const first = document.querySelector('.dsh-stabs--chrome .dsh-stabs__tabMain')
+      first.focus()
+      record('initial', {
+        label: document.activeElement?.getAttribute('aria-label'),
+        closeTabIndex: first.parentElement?.querySelector('.dsh-stabs__close')?.getAttribute('tabindex'),
+      })
+
+      key(first, 'ArrowRight')
+      await tick(100)
+      const second = document.activeElement
+      record('arrowRight', {
+        label: second?.getAttribute('aria-label'),
+        closeTabIndex: second?.parentElement?.querySelector('.dsh-stabs__close')?.getAttribute('tabindex'),
+      })
+
+      key(second, 'Delete')
+      await tick(260)
+      const afterDelete = document.activeElement
+      record('delete', {
+        activeClass: afterDelete?.className,
+        activeLabel: afterDelete?.getAttribute('aria-label'),
+      })
+
+      document.querySelector('.dsh-stabs--chrome .dsh-stabs__history')?.click()
+      await tick(220)
+      record('menuOpen', {
+        open: document.querySelector('.dsh-stabs__menu') !== null,
+        role: document.querySelector('.dsh-stabs__menu')?.getAttribute('role'),
+        activeClass: document.activeElement?.className,
+        activeLabel: document.activeElement?.getAttribute('aria-label'),
+      })
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await tick(180)
+      record('escape', {
+        open: document.querySelector('.dsh-stabs__menu') !== null,
+        activeClass: document.activeElement?.className,
+        activeLabel: document.activeElement?.getAttribute('aria-label'),
+      })
+      result.ok = result.steps.every((step) => {
+        if (step.step === 'arrowRight') return step.label !== null && step.closeTabIndex === '0'
+        if (step.step === 'delete') return step.activeClass === 'dsh-stabs__tabMain'
+        if (step.step === 'menuOpen') return step.open === true && step.role === 'dialog' && step.activeClass === 'dsh-stabs__menuRow'
+        if (step.step === 'escape') return step.open === false && step.activeClass === 'dsh-stabs__history'
+        return true
+      })
+    } catch (error) {
+      result.error = String(error?.stack ?? error)
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'keyboard-result'
+    pre.textContent = JSON.stringify(result, null, 2)
+    document.body.append(pre)
+    try {
+      await fetch('/report', { method: 'POST', body: JSON.stringify(result, null, 2) })
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  if (scene === 'layout') {
+    const result = { scene: 'layout', steps: [], ok: false }
+    const record = (step, extra) => { result.steps.push({ step, ...extra }) }
+    try {
+      await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
+      await tick(400)
+      const initial = window.harness.alignInfo()
+      initial.barLeft = Math.round(document.querySelector('.dsh-stabs--chrome')?.getBoundingClientRect?.().left ?? 0)
+      record('initial', initial)
+
+      window.harness.setSidebarWidth(400)
+      await tick(500)
+      const wider = window.harness.alignInfo()
+      record('wider', wider)
+
+      const menu = document.querySelector('[data-windows-menu]')
+      const beforeMenuLeft = Math.round(menu?.getBoundingClientRect?.().left ?? 0)
+      const clone = menu?.cloneNode?.(true) ?? null
+      if (clone !== null) {
+        clone.style.left = '72px'
+        menu.replaceWith(clone)
+      }
+      await tick(1400)
+      const barLeft = Math.round(document.querySelector('.dsh-stabs--chrome')?.getBoundingClientRect?.().left ?? 0)
+      record('menuReplaced', { beforeMenuLeft, menuLeft: Math.round(clone?.getBoundingClientRect?.().left ?? 0), barLeft })
+
+      const next = { caption: 'status', visibleTabs: 7 }
+      localStorage.setItem('dsh-titlebar-tabs:config', JSON.stringify(next))
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'dsh-titlebar-tabs:config',
+        newValue: JSON.stringify(next),
+        storageArea: localStorage,
+      }))
+      await tick(400)
+      record('storage', {
+        caption: document.querySelector('.dsh-stabs--chrome .dsh-stabs__caption')?.textContent,
+        tabs: document.querySelectorAll('.dsh-stabs--chrome .dsh-stabs__tab').length,
+      })
+
+      const menuStep = result.steps.find((step) => step.step === 'menuReplaced')
+      const storageStep = result.steps.find((step) => step.step === 'storage')
+      result.ok = wider.firstTabLeft > initial.firstTabLeft
+        && menuStep !== undefined
+        && menuStep.barLeft > initial.barLeft
+        && storageStep?.caption === '会话状态'
+        && storageStep?.tabs === 7
+    } catch (error) {
+      result.error = String(error?.stack ?? error)
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'layout-result'
+    pre.textContent = JSON.stringify(result, null, 2)
+    document.body.append(pre)
+    try {
+      await fetch('/report', { method: 'POST', body: JSON.stringify(result, null, 2) })
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  if (scene === 'pager') {
+    const result = { scene: 'pager', steps: [], ok: false }
+    const record = (step, extra) => { result.steps.push({ step, ...extra }) }
+    const titles = () => [...document.querySelectorAll('.dsh-stabs--chrome .dsh-stabs__tab')]
+      .map((node) => node.getAttribute('title'))
+    const widths = () => [...document.querySelectorAll('.dsh-stabs--chrome .dsh-stabs__tab')]
+      .map((node) => Math.round(node.getBoundingClientRect().width * 100) / 100)
+    const dividerCount = () => document.querySelectorAll('.dsh-stabs--chrome .dsh-stabs__divider').length
+    try {
+      await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
+      await tick(350)
+      const all = window.harness.snapshot()?.rows ?? []
+      const initialTitles = titles()
+      record('initial', {
+        titles: initialTitles,
+        widths: widths(),
+        divider: dividerCount(),
+        prev: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev') !== null,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
+        prevLabel: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev')?.getAttribute('aria-label') ?? null,
+        captionColor: (() => {
+          const node = document.querySelector('.dsh-stabs--chrome .dsh-stabs__caption')
+          return node === null ? null : getComputedStyle(node).color
+        })(),
+      })
+
+      window.harness.pageNext()
+      await tick(400)
+      const nextTitles = titles()
+      record('next', {
+        titles: nextTitles,
+        widths: widths(),
+        divider: dividerCount(),
+        prev: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev') !== null,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
+        prevLabel: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev')?.getAttribute('aria-label') ?? null,
+        prevBesideDivider: (() => {
+          const prev = document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev')
+          return prev?.previousElementSibling?.classList.contains('dsh-stabs__divider') ?? false
+        })(),
+        dividerColor: (() => {
+          const node = document.querySelector('.dsh-stabs--chrome .dsh-stabs__divider')
+          return node === null ? null : getComputedStyle(node).backgroundColor
+        })(),
+        captionColor: (() => {
+          const node = document.querySelector('.dsh-stabs--chrome .dsh-stabs__caption')
+          return node === null ? null : getComputedStyle(node).color
+        })(),
+      })
+
+      window.harness.pagePrev()
+      await tick(400)
+      record('back', {
+        titles: titles(),
+        widths: widths(),
+        divider: dividerCount(),
+        prev: document.querySelector('.dsh-stabs--chrome .dsh-stabs__prev') !== null,
+        next: document.querySelector('.dsh-stabs--chrome .dsh-stabs__more') !== null,
+      })
+
+      const initial = result.steps.find((step) => step.step === 'initial')
+      const next = result.steps.find((step) => step.step === 'next')
+      const back = result.steps.find((step) => step.step === 'back')
+      result.ok = initial !== undefined && next !== undefined && back !== undefined
+        && initial.titles.length === 7
+        && initial.divider === 1
+        && initial.prev === false
+        && initial.next === true
+        && next.titles.length === 7
+        && next.titles.slice(0, 6).join('\\n') === initial.titles.slice(0, 6).join('\\n')
+        && next.widths.slice(0, 6).join(',') === initial.widths.slice(0, 6).join(',')
+        && next.titles[next.titles.length - 1]?.startsWith(all[7]?.title ?? '')
+        && next.divider === 1
+        && next.prev === true
+        && next.prevLabel !== null
+        && next.next === true
+        && back.titles.join('\\n') === initial.titles.join('\\n')
+        && back.widths.slice(0, 6).join(',') === initial.widths.slice(0, 6).join(',')
+        && back.prev === false
+        && back.next === true
+    } catch (error) {
+      result.error = String(error?.stack ?? error)
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'pager-result'
+    pre.textContent = JSON.stringify(result, null, 2)
+    document.body.append(pre)
+    try {
+      await fetch('/report', { method: 'POST', body: JSON.stringify(result, null, 2) })
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  if (scene === 'pager-next') {
+    // 视觉检查用：停在“已经按过一次 >”的状态，不自动返回。
+    await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
+    await tick(300)
+    window.harness.pageNext()
+    await tick(700)
   }
 
   if (scene === 'late') {
