@@ -21,7 +21,7 @@
     function RunningIcon({ size = 15 }) {
       return h('span', {
         className: 'dsh-stabs__tailWag',
-        style: { '--dsh-stabs-phase': `${spinnerPhaseMs()}ms` },
+        style: { '--dsh-stabs-phase': RUNNING_ANIMATION_PHASE },
         'aria-hidden': 'true',
       }, h('svg', {
         className: 'dsh-stabs__tail',
@@ -75,7 +75,7 @@
       }, h(NativeFishLogo, { size: 15 }))
     }
 
-    /** 线性图标统一规格：10×10 视框、圆头圆角、1.5 描边。 */
+    /** 线性图标统一规格：12×12 视框、圆头圆角、1.5 描边。 */
     function glyphProps(extra) {
       return {
         className: 'dsh-stabs__glyph',

@@ -10,7 +10,7 @@ DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面
 
 | 状态 | 图标 |
 |---|---|
-| 进行中 | ![蓝色鲸尾](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-running.svg) **蓝色 DeepSeek 鲸尾**（官方「深度求索中」同款），左右摆动 |
+| 进行中 | ![蓝色鲸尾](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-running.svg) **蓝色 DeepSeek 鲸尾**（官方「深度求索中」同款），左右摆动，标签底部一条流动蓝线 |
 | 等你选择（审批 / 计划确认 / 提问） | ![黄色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-answer.svg) **黄色鲨鱼** |
 | 完成但出错 | ![红色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-failed.svg) **红色鲨鱼** |
 | 完成未读 | ![绿色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-unread.svg) **绿色鲨鱼** |
@@ -48,12 +48,12 @@ DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面
 打开插件详情页时会读取 `api.npmjs.org` 与 `api.github.com` 的公开计数，不发送会话内容；计数会缓存 10 分钟，
 请求失败后 30 秒内不重试。
 
-## 最近更新（0.5.1）
+## 最近更新（0.5.2）
 
-- **标题与分割线**：开头标题改用主题次级文字色和紧凑字号；标题提示线与已读分割线都是中性的短胶囊，不再使用状态绿。
-- **已读组分页**：`<` / `>` 每次只移动一格；进行中 / 等待选择 / 出错 / 未读始终留在条上，翻页不会把它们藏掉。
-- **宽度冻结**：优先标签在第一次翻页前锁定宽度，之后不会被已读组撑宽或压窄；只有窗口缩放才重新适配。
-- **平滑翻页**：已读页按方向滑入 / 淡入，不再用从 0 宽度撑开的布局动画。
+- **进行中状态**：保留蓝鲸尾左右摆动，标签底部增加透明底、只有一段蓝色高光循环滑过的流动蓝线；修复宿主刷新时动画相位被重算导致鲸尾/蓝线忽然跳回起点。
+- **下载量对齐**：插件信息卡的 npm 下载量改为近 18 个月，与 README 的 `npm/d18m` 徽章和 `dsh-context` 对齐；下载区间处理月末对齐。
+- **配置迁移**：配置增加 `schemaVersion`，旧版 `#22c55e` 默认绿只迁移一次，之后在设置里主动选回绿色会被保留。
+- **稳定性与性能**：修复语言切换不刷新、设置页关闭时中止请求误触发 30 秒退避、分页冻结宽度残留到已读标签、回退圆点缺少失败/已读配色、普通对象状态表漏识别进行中、未读记账表清理等问题；样式表改为单份共享注入、订阅重算微任务合并、走马灯观察器不再随每次快照重建。
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 

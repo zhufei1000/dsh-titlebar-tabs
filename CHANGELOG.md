@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.2 — 2026-12-23
+
+### 中文
+
+- **进行中状态更明显**：保留蓝色鲸尾左右摆动，在运行中标签的底部增加一条内嵌的流动蓝线（透明底、只有一段蓝色渐变高光循环滑过）；只动 `transform`，不改变标签宽度，减少动态效果时保留静态淡蓝线。
+- **修复鲸尾/蓝线跳相位**：运行中动画的负 `animation-delay` 改为脚本加载时固定一次，避免宿主每次刷新列表重算相位导致动画忽然重置。
+- **稳定性与性能**：样式表改为向 document.head 注入单份共享节点（原来标签条两个变体和设置面板各渲染一份）；订阅重算用微任务合并；走马灯 ResizeObserver 不再随每次快照重建；修复语言切换不刷新、设置页卸载时中止请求误触发 30 秒退避、分页冻结宽度残留到已读标签、回退圆点缺少失败/已读配色、普通对象状态表漏识别进行中、未读记账表清理与 `revealLog` 无上限等小问题。
+- **配置 schema 版本**：配置写入 `schemaVersion: 1`；旧版无版本配置首次读取时迁移并写回一次，旧默认绿 `#22c55e` 迁移为中性默认色，之后用户主动重新选择 `#22c55e` 不再被改掉。
+
+### English
+
+- **Clearer running state**: keep the blue whale tail swishing and add a flowing blue line along the bottom of running tabs (transparent base with a travelling blue highlight); only `transform` moves, so tab widths stay stable, and reduced-motion keeps a static faint blue line.
+- **Fix animation phase jumps**: running animations now compute their negative `animation-delay` once at script load, instead of recalculating on every host list refresh and restarting the timeline.
+- **Stability and performance**: inject one shared stylesheet node into document.head instead of one per tab-bar variant and settings panel; coalesce subscription recomputes in a microtask; stop rebuilding the marquee ResizeObserver on every snapshot; fix locale-switch refresh, settings unmount abort triggering a 30s backoff, frozen paging widths leaking onto read tabs, fallback dot colours, plain-object status tables, stale unread bookkeeping and an unbounded `revealLog`.
+- **Config schema version**: configs now carry `schemaVersion: 1`. Legacy configs without it are migrated and written back once; the old default green `#22c55e` migrates to the neutral default, and an explicit green choice made afterward is preserved.
+
 ## 0.5.1 — 2026-12-23
 
 ### 中文

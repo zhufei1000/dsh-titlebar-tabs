@@ -129,7 +129,7 @@
     /**
      * 归一化配置：任何坏值都回落到默认值，渲染层不必重复校验。
      * @param {unknown} value 读到的原始 JSON。
-     * @returns {{caption: string, captionColor: string, fontSize: number, activeColor: string, visibleTabs: number, doneLimit: number, historyDays: number, followSidebar: boolean, attentionFirst: boolean}} 归一化配置。
+     * @returns {{schemaVersion: number, caption: string, captionColor: string, fontSize: number, activeColor: string, visibleTabs: number, doneLimit: number, historyDays: number, followSidebar: boolean, attentionFirst: boolean}} 归一化配置。
      */
     function normalizeConfig(value) {
       const source = value !== null && typeof value === 'object' ? value : {}
@@ -150,11 +150,15 @@
       const caption = typeof source.caption === 'string' && CAPTION_CHOICES.includes(source.caption)
         ? source.caption
         : CAPTION_CHOICES[0]
+      const versioned = typeof source.schemaVersion === 'number'
+        && Number.isFinite(source.schemaVersion)
+        && source.schemaVersion >= CONFIG_SCHEMA_VERSION
       const rawCaptionColor = typeof source.captionColor === 'string'
         ? source.captionColor.trim().toLowerCase()
         : ''
-      // 旧版的默认绿属于「装饰色过度」，升级后自动回到中性默认；用户后来自己选的颜色保留。
-      const captionColor = rawCaptionColor === LEGACY_DEFAULT_CAPTION_COLOR
+      // 只有**未版本化的旧配置**里的 #22c55e 才视为 0.5.0 的旧默认绿并迁移；
+      // 当前 schema 下用户主动重新选择 #22c55e 时原样保留。
+      const captionColor = !versioned && rawCaptionColor === LEGACY_DEFAULT_CAPTION_COLOR
         ? DEFAULT_CAPTION_COLOR
         : normalizeColor(source.captionColor, DEFAULT_CAPTION_COLOR)
       // 0 = 跟随应用；正数夹进允许的字号范围；字符串 / 负数 / 空值都回落成跟随应用。
@@ -162,6 +166,7 @@
         ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.floor(source.fontSize)))
         : FONT_SIZE_FOLLOW
       return {
+        schemaVersion: CONFIG_SCHEMA_VERSION,
         caption,
         captionColor,
         fontSize,
@@ -407,7 +412,7 @@
           id,
           title: titleOf(row),
           workspace: workspaceTitle(row),
-          state: runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined) ? STATE_RUNNING : STATE_READ,
+          state: runningOf(row, lookup(statuses, id)) ? STATE_RUNNING : STATE_READ,
           startedAt,
           updatedAt,
         })
@@ -614,7 +619,7 @@
       let changed = false
       const seen = new Set()
       for (const [id, row] of Object.entries(byId)) {
-        if (!runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined)) continue
+        if (!runningOf(row, lookup(statuses, id))) continue
         seen.add(id)
         const promptAt = lastPromptAtOf(row)
         if (!map.has(id)) {
@@ -653,9 +658,11 @@
       const byId = list?.byId
       if (byId === null || typeof byId !== 'object') return false
       let changed = false
+      const present = new Set()
       for (const [id, row] of Object.entries(byId)) {
+        present.add(id)
         const wasRunning = lastRunning.get(id) === true
-        const isRunning = runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined)
+        const isRunning = runningOf(row, lookup(statuses, id))
         if (wasRunning && !isRunning) {
           if (id === currentId) {
             if (ledger.delete(id)) changed = true
@@ -666,6 +673,17 @@
         }
         lastRunning.set(id, isRunning)
         if (id === currentId && !isRunning && ledger.delete(id)) changed = true
+      }
+      // 会话来来去去：清掉已经不在列表里的旧键，避免运行边沿表与本地未读记账无限增长。
+      for (const id of lastRunning.keys()) {
+        if (present.has(id)) continue
+        lastRunning.delete(id)
+        changed = true
+      }
+      for (const id of ledger.keys()) {
+        if (present.has(id)) continue
+        ledger.delete(id)
+        changed = true
       }
       return changed
     }

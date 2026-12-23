@@ -25,9 +25,11 @@
      * @returns {Function} 组件。
      */
     function createSettingsPanel(deps) {
-      const { configStore, setConfig } = deps
+      const { configStore, langStore, setConfig } = deps
       function SettingsPanel() {
         const config = useSyncExternalStore(configStore.subscribe, configStore.getSnapshot)
+        // 语言切换时重渲染，让 t() 重新取当前语言；配置本身没有变。
+        useSyncExternalStore(langStore.subscribe, langStore.getSnapshot)
         const t = deps.translate()
         const [stats, setStats] = React.useState({ npm: undefined, stars: undefined })
         React.useEffect(() => {
@@ -81,6 +83,8 @@
               setStats((prev) => ({ ...prev, [key]: value }))
               persist(key, value)
             } catch {
+              // 组件卸载时 cleanup 会 abort 在途请求，这不是接口失败，不能触发 30s 退避。
+              if (!alive) return
               lastStatsFailureAt = Date.now()
               if (alive) {
                 // 失败不写缓存；保留上一次成功值，没有旧值时显示占位符。
@@ -91,7 +95,7 @@
               if (controller !== null) controllers.delete(controller)
             }
           }
-          load(NPM_DOWNLOADS_API, 'npm', (data) => data?.downloads)
+          load(npmDownloadsApiUrl(), 'npm', (data) => data?.downloads)
           load(GITHUB_API, 'stars', (data) => data?.stargazers_count)
           return () => {
             alive = false
@@ -169,7 +173,6 @@
           label),
         h('span', { className: 'dsh-stabs-cfg__badgeSide dsh-stabs-cfg__badgeSide--value' }, value))
         return h(React.Fragment, null,
-          h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT),
           h('div', { className: 'dsh-stabs-cfg' },
             h('h4', { className: 'dsh-stabs-cfg__title' }, t('cfg.title')),
             h('div', { className: 'dsh-stabs-cfg__about' },

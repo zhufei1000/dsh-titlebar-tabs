@@ -22,7 +22,7 @@
         const state = { rowsStore: null, configStore: null, closedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.5.1',
+            version: '0.5.2',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -53,7 +53,16 @@
             })()
           /** 可选的待交互子服务。 */
           const pendingOf = () => safeRead(uiSession, 'pendingInteractions')
-          const configStore = createStore(normalizeConfig(readJson(CONFIG_KEY, null)))
+          const rawConfig = readJson(CONFIG_KEY, null)
+          const initialConfig = normalizeConfig(rawConfig)
+          const configStore = createStore(initialConfig)
+          // 把无版本 / 旧 schema 的已有配置迁移并立即写回：迁移只发生一次，
+          // 之后用户再主动选择 #22c55e 时，schemaVersion 已是 1，不会再被改回中性色。
+          if (rawConfig !== null && typeof rawConfig === 'object' && !Array.isArray(rawConfig)
+            && !(typeof rawConfig.schemaVersion === 'number' && Number.isFinite(rawConfig.schemaVersion)
+              && rawConfig.schemaVersion >= CONFIG_SCHEMA_VERSION)) {
+            writeJson(CONFIG_KEY, initialConfig)
+          }
           /**
            * 本次启动（页面加载）期间关掉的标签。只放内存，不读也不写 localStorage：
            * 刷新或重启后清空，那些会话按正常规则重新出现，不再列进「已关闭的会话」。
@@ -93,19 +102,14 @@
             }
           }
 
-          /** 已归档集合：拿不到时 null（= 不过滤）。 */
-          const archivedIdsOf = () => {
-            const snapshot = workspaceSnapshot()
-            return Array.isArray(snapshot?.archivedSessionIds) ? snapshot.archivedSessionIds : null
-          }
-
-          /** 会话 → 工作区标题（悬停提示用），拿不到注册表时回落到 cwd 末段。 */
-          const workspaceOf = (row) => workspaceIndexOf(workspaceSnapshot()?.items)(row)
-
           /** 侧栏揭示的序号守卫：新的一次点击让旧的等待循环立刻退出。 */
           let revealSeq = 0
-          /** 揭示过程的调试轨迹（只有最近 40 条，供 `__DSH_SESSION_TABS__.revealLog()` 查）。 */
+          /** 揭示过程的调试轨迹；最多保留最近 80 条，`revealLog()` 对外返回最近 40 条。 */
           const revealLog = []
+          const logReveal = (entry) => {
+            revealLog.push(entry)
+            if (revealLog.length > 80) revealLog.splice(0, revealLog.length - 80)
+          }
           /** 插件卸载后停止等待循环。 */
           let disposed = false
           try {
@@ -115,10 +119,9 @@
           }
 
           /** 当前主视图会话 id（与侧栏同一判据：retainedBy.mainView > 0）。 */
-          const currentIdOf = () => {
+          const currentIdOf = (list = sessions?.list?.getSnapshot?.()) => {
             try {
-              const snapshot = sessions?.list?.getSnapshot?.()
-              const byId = snapshot?.byId
+              const byId = list?.byId
               if (byId === null || typeof byId !== 'object') return undefined
               for (const id of Object.keys(byId)) {
                 if ((byId[id]?.retainedBy?.mainView ?? 0) > 0) return id
@@ -136,11 +139,16 @@
               const pending = pendingOf()?.getSnapshot?.() ?? new Map()
               const statuses = sessionStatusOf()?.getSnapshot?.() ?? new Map()
               const config = configStore.getSnapshot()
-              const archivedIds = archivedIdsOf()
-              const resolveWorkspace = workspaceIndexOf(workspaceSnapshot()?.items)
+              const closedAt = closedStore.getSnapshot()
+              const workspaceSnapshotValue = workspaceSnapshot()
+              // 归档 id 转成 Set：否则每个会话都要对归档数组做一次 includes，O(会话数 × 归档数)。
+              const archivedIds = Array.isArray(workspaceSnapshotValue?.archivedSessionIds)
+                ? new Set(workspaceSnapshotValue.archivedSessionIds)
+                : null
+              const resolveWorkspace = workspaceIndexOf(workspaceSnapshotValue?.items)
               const now = Date.now()
               trackRunStarts(runStartedAt, list, now, statuses)
-              const currentId = currentIdOf()
+              const currentId = currentIdOf(list)
               updateUnreadEdges(lastRunning, unreadLedger, list, currentId, now, statuses)
               const derived = deriveRows({
                 list,
@@ -148,7 +156,7 @@
                 statuses,
                 workspaceOf: resolveWorkspace,
                 localUnread: unreadLedger,
-                closedAt: closedStore.getSnapshot(),
+                closedAt,
                 runStartedAt,
                 archivedIds,
                 config,
@@ -158,7 +166,7 @@
               const history = deriveHistory({
                 list,
                 runStartedAt,
-                closedAt: closedStore.getSnapshot(),
+                closedAt,
                 archivedIds,
                 workspaceOf: resolveWorkspace,
                 onBar,
@@ -182,11 +190,34 @@
             }
           }
 
+          /**
+           * 订阅回调用微任务合并：同一轮事件里 list / pending / status 连续变化时，
+           * 只在一轮事件结束后推导一次；closeTab、setConfig 等用户动作仍用 recomputeNow 立即生效。
+           */
+          let recomputeQueued = false
+          const recomputeNow = () => {
+            recomputeQueued = false
+            recompute()
+          }
+          const scheduleRecompute = () => {
+            if (recomputeQueued || disposed) return
+            recomputeQueued = true
+            const flush = () => {
+              if (!recomputeQueued) return
+              recomputeQueued = false
+              if (disposed) return
+              recompute()
+            }
+            if (typeof queueMicrotask === 'function') queueMicrotask(flush)
+            else if (typeof Promise === 'function') Promise.resolve().then(flush)
+            else setTimeout(flush, 0)
+          }
+
           /** 打开会话：官方受支持通道，切换主视图即跳转。 */
           const openSession = (sessionId) => {
             if (typeof sessionId !== 'string' || sessionId === '') return
             // 打开即视为看过：绿点当场消失，不用等下一次快照。
-            if (unreadLedger.delete(sessionId)) recompute()
+            if (unreadLedger.delete(sessionId)) recomputeNow()
             try {
               const workspace = ctx.get?.('uiWorkspace')
               if (typeof workspace?.openSession === 'function') workspace.openSession(sessionId)
@@ -215,20 +246,20 @@
             const startedAt = Date.now()
             let attempts = 0
             let expandTried = false
-            revealLog.push({ at: 'start', sessionId, seq, disposed })
+            logReveal({ at: 'start', sessionId, seq, disposed })
             // 用定时器而不是 rAF：窗口在后台 / 被遮挡时 rAF 会被节流甚至完全不触发，
             // 而「点了标签就该看见侧栏动」不该受可见性影响。16ms 的粒度对这里足够。
             const schedule = (fn) => setTimeout(fn, 16)
             const step = () => {
               if (disposed || seq !== revealSeq) {
-                revealLog.push({ at: 'bail', seq, disposed, current: revealSeq })
+                logReveal({ at: 'bail', seq, disposed, current: revealSeq })
                 return
               }
               attempts += 1
               try {
                 const doc = typeof document === 'undefined' ? null : document
                 const row = findRowByKey(doc, `${SESSION_ROW_PREFIX}${sessionId}`)
-                revealLog.push({ at: 'step', attempts, found: row !== null })
+                logReveal({ at: 'step', attempts, found: row !== null })
                 if (row !== null) {
                   scrollRowIntoView(row)
                   return
@@ -262,7 +293,7 @@
             if (typeof sessionId !== 'string' || sessionId === '') return
             const next = { ...closedStore.getSnapshot(), [sessionId]: Date.now() }
             closedStore.set(normalizeClosed(next))
-            recompute()
+            recomputeNow()
           }
 
           /** 把一个被关闭的标签放回顶栏。 */
@@ -272,7 +303,7 @@
             const next = { ...current }
             delete next[sessionId]
             closedStore.set(normalizeClosed(next))
-            recompute()
+            recomputeNow()
           }
 
           /** 写配置：归一化 → 落盘 → 重算（唯一入口，避免「改了配置界面不动」）。 */
@@ -280,12 +311,13 @@
             const next = normalizeConfig({ ...configStore.getSnapshot(), ...(patch ?? {}) })
             configStore.set(next)
             writeJson(CONFIG_KEY, next)
-            recompute()
+            recomputeNow()
           }
 
           const deps = {
             store: rowsStore,
             configStore,
+            langStore,
             translate,
             openSession,
             closeTab,
@@ -313,14 +345,14 @@
             console.warn(`[${NS}] 注册插槽失败（已忽略）`, error)
           }
 
-          // 订阅：任何一条来源变化都合并成一次推导。`slots` 已由 inject 保证，
+          // 订阅：同一轮事件里的来源变化由 scheduleRecompute 合并成一次推导。`slots` 已由 inject 保证，
           // 其余服务都按「拿不到就跳过」处理，缺一个不影响标签条本身。
           try {
             ctx.effect(() => {
               const disposers = []
               const add = (source) => {
                 try {
-                  if (typeof source?.subscribe === 'function') disposers.push(source.subscribe(() => { recompute() }))
+                  if (typeof source?.subscribe === 'function') disposers.push(source.subscribe(() => { scheduleRecompute() }))
                 } catch (error) {
                   console.warn(`[${NS}] 订阅失败`, error)
                 }
@@ -331,7 +363,7 @@
               const onStorage = (event) => {
                 if (event.key !== CONFIG_KEY && event.key !== null) return
                 configStore.set(normalizeConfig(readJson(CONFIG_KEY, null)))
-                recompute()
+                recomputeNow()
               }
               try {
                 window.addEventListener('storage', onStorage)
@@ -352,7 +384,7 @@
               } catch {
                 /* 忽略 */
               }
-              recompute()
+              recomputeNow()
               return () => {
                 for (const dispose of disposers) {
                   try {
@@ -369,7 +401,7 @@
           }
           // 订阅没装上时至少推导一次，让标签条有内容。
           try {
-            recompute()
+            recomputeNow()
           } catch (error) {
             errors.push({ stage: 'recompute', message: String(error?.message ?? error) })
           }
@@ -377,14 +409,14 @@
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.5.1',
+              version: '0.5.2',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
               history: () => rowsStore.getSnapshot().history ?? [],
               config: () => configStore.getSnapshot(),
               closed: () => closedStore.getSnapshot(),
-              recompute,
+              recompute: recomputeNow,
               reveal: (sessionId) => revealSessionInSidebar(sessionId),
               revealLog: () => revealLog.slice(-40),
               closeTab,

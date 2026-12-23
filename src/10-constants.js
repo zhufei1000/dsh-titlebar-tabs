@@ -2,7 +2,12 @@
     const NS = 'dsh-titlebar-tabs'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
-    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats'
+    /**
+     * 配置结构版本：0（无字段）= 0.5.0/0.5.1 的未版本化配置；
+     * 1 起允许区分「旧版默认绿」与「用户在当前版本主动选择绿色」。
+     */
+    const CONFIG_SCHEMA_VERSION = 1
+    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats:v2'
     const STATS_CACHE_TTL = 10 * 60 * 1000
     const STATS_TIMEOUT_MS = 8000
     /** 失败后的短退避：避免离线 / GitHub 限流时每次打开设置都重打接口。 */
@@ -15,8 +20,27 @@
     const ISSUES_URL = `${REPO_URL}/issues`
     const PULLS_URL = `${REPO_URL}/pulls`
     const NPM_URL = 'https://www.npmjs.com/package/dsh-titlebar-tabs'
+    /**
+     * 近 18 个月下载量接口，和 README 徽章 shields.io/npm/d18m（dsh-context 同款）对齐。
+     * npm 的 last-month 是 30 天窗口且通常止于前天，无法直接和 d18m 徽章对比；
+     * 这里用区间端点，截止到 UTC 昨天，窗口起点按 18 个日历月回退。
+     */
+    function npmDownloadsApiUrl(now = Date.now()) {
+      const end = new Date(now)
+      const endDate = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() - 1))
+      const startYear = endDate.getUTCFullYear()
+      const startMonth = endDate.getUTCMonth() - 18
+      // 月末对齐：31 号回退到没有 31 号的月份时夹到该月最后一天，而不是让 Date 溢出到下个月。
+      const lastDay = new Date(Date.UTC(startYear, startMonth + 1, 0)).getUTCDate()
+      const startDate = new Date(Date.UTC(
+        startYear,
+        startMonth,
+        Math.min(endDate.getUTCDate(), lastDay),
+      ))
+      const fmt = (date) => date.toISOString().slice(0, 10)
+      return `https://api.npmjs.org/downloads/point/${fmt(startDate)}:${fmt(endDate)}/dsh-titlebar-tabs`
+    }
     /** 徽章实时数据源（都允许跨域 GET；取不到时徽章只显示占位值，链接照常可点）。 */
-    const NPM_DOWNLOADS_API = 'https://api.npmjs.org/downloads/point/last-month/dsh-titlebar-tabs'
     const GITHUB_API = 'https://api.github.com/repos/zhufei1000/dsh-titlebar-tabs'
 
     /** 顶部默认显示多少个标签。 */

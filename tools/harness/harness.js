@@ -671,6 +671,10 @@ async function boot() {
             timing: style.animationTimingFunction,
             direction: style.animationDirection,
             color: style.color,
+            lineAnimation: (() => {
+              const tab = document.querySelector('.dsh-stabs--chrome .dsh-stabs__tab[data-state="running"]')
+              return tab === null ? null : getComputedStyle(tab, '::after').animationName
+            })(),
           }
         })(),
         tabs: titles(),

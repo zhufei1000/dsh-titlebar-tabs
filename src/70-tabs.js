@@ -7,7 +7,7 @@
      * @returns {Function} 组件。
      */
     function createTabsBar(deps, variant) {
-      const { store, configStore, closeTab, restoreTab, openSession } = deps
+      const { store, configStore, langStore, closeTab, restoreTab, openSession } = deps
 
       /**
        * 面板定位：贴到当前打开它的那个按钮下方，并**朝右展开**（“慢慢往右显示”）；
@@ -268,6 +268,8 @@
       function TabsBar() {
         const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
         const config = useSyncExternalStore(configStore.subscribe, configStore.getSnapshot)
+        // 语言切换时重渲染，让标题、tooltip 与无障碍文案立刻跟上；数据快照本身没有变。
+        useSyncExternalStore(langStore.subscribe, langStore.getSnapshot)
         const t = deps.translate()
         const [menuOpen, setMenuOpen] = React.useState(null)
         /** 分页窗口起点：`<` / `>` 每次只移动一格，不改变可见条数。 */
@@ -393,10 +395,12 @@
             window.removeEventListener('resize', measureMarquee)
             if (motion && typeof motion.removeEventListener === 'function') motion.removeEventListener('change', measureMarquee)
           }
-        }, [activeId, snapshot, config, page.start, measureMarquee])
+        // 每次渲染后的 effect 已经会重新测量；这里只在真正改变被观察节点或布局配置时重绑 observer，
+        // 不再因为每次会话状态快照更新而 disconnect / reconnect。
+        }, [activeId, config, page.start, measureMarquee])
 
         if (totalKnown === 0) {
-            return h(React.Fragment, null, h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT))
+            return null
         }
         // `<` / `>`：分页滑条；不能往前/往后时按钮消失。
         const showPrev = page.start > 0
@@ -567,11 +571,16 @@
             if (node) tabElsRef.current.set(row.id, node)
             else tabElsRef.current.delete(row.id)
           },
-          style: priorityWidths[row.id] === undefined ? undefined : {
-            flex: `0 0 ${priorityWidths[row.id]}px`,
-            width: `${priorityWidths[row.id]}px`,
-            boxSizing: 'border-box',
-          },
+          style: (() => {
+            const frozenWidth = row.state === STATE_READ ? undefined : priorityWidths[row.id]
+            const style = frozenWidth === undefined ? {} : {
+              flex: `0 0 ${frozenWidth}px`,
+              width: `${frozenWidth}px`,
+              boxSizing: 'border-box',
+            }
+            if (row.state === STATE_RUNNING) style['--dsh-stabs-phase'] = RUNNING_ANIMATION_PHASE
+            return Object.keys(style).length === 0 ? undefined : style
+          })(),
           title: tooltipOf(row, t),
           onClick: () => { openSession(row.id) },
         },
@@ -692,7 +701,6 @@
         }
 
         return h(React.Fragment, null,
-          h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT),
           h('div', {
             ref: containerRef,
             className: 'dsh-stabs__root',

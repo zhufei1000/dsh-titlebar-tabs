@@ -1,9 +1,6 @@
     /**
-     * DSH 自己的状态原子（`StateDot` 里含原生转圈）。
-     *
-     * 拿到就用它——转圈的手感、相位、深浅色处理都跟侧栏/工具行完全一致，用户看到的是同一个
-     * 加载图标，不是「仿的」。拿不到（别的版本没导出 / 模块没加载）就回落到下面自带的实现，
-     * 那份是照它的几何与 1.5s 周期写的，只是没有共享相位时钟。
+     * DSH 自己的图标图元。当前只取原生 `FishLogo`（鲨鱼），
+     * 拿不到（别的版本没导出 / 模块没加载）时回落到自带的 `StateDot` 圆点。
      */
     const NativePrimitives = (() => {
       try {
@@ -21,11 +18,7 @@
      */
     const NativeFishLogo = typeof NativePrimitives?.FishLogo === 'function' ? NativePrimitives.FishLogo : null
 
-    /**
-     * 全局相位：所有转圈都踩同一个 1.5s 的节拍。
-     * 原生实现内部有相位时钟；回落实现用负的 `animation-delay` 对齐到同一个节拍，
-     * 这样后出现的图标不会从 0° 单独起步，看起来才像「同一套 UI」。
-     */
+    /** 运行中动画的负 `animation-delay`，按 1.5s 节拍对齐所有标签。 */
     const SPINNER_PERIOD_MS = 1500
     const spinnerPhaseMs = () => {
       try {
@@ -37,3 +30,10 @@
         return 0
       }
     }
+    /**
+     * 运行中动画的固定相位：只在脚本加载时计算一次。
+     * 如果每次 render 都重新调用 `spinnerPhaseMs()`，宿主刷新列表时
+     * style 里的 `animation-delay` 会变化，浏览器会重置动画时间轴，
+     * 看起来就是鲸尾或底部蓝线「忽然跳回起点」。
+     */
+    const RUNNING_ANIMATION_PHASE = `${spinnerPhaseMs()}ms`

@@ -51,11 +51,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     /**
-     * DSH 自己的状态原子（`StateDot` 里含原生转圈）。
-     *
-     * 拿到就用它——转圈的手感、相位、深浅色处理都跟侧栏/工具行完全一致，用户看到的是同一个
-     * 加载图标，不是「仿的」。拿不到（别的版本没导出 / 模块没加载）就回落到下面自带的实现，
-     * 那份是照它的几何与 1.5s 周期写的，只是没有共享相位时钟。
+     * DSH 自己的图标图元。当前只取原生 `FishLogo`（鲨鱼），
+     * 拿不到（别的版本没导出 / 模块没加载）时回落到自带的 `StateDot` 圆点。
      */
     const NativePrimitives = (() => {
       try {
@@ -73,11 +70,7 @@ window.__ModuleLoader__.load({
      */
     const NativeFishLogo = typeof NativePrimitives?.FishLogo === 'function' ? NativePrimitives.FishLogo : null
 
-    /**
-     * 全局相位：所有转圈都踩同一个 1.5s 的节拍。
-     * 原生实现内部有相位时钟；回落实现用负的 `animation-delay` 对齐到同一个节拍，
-     * 这样后出现的图标不会从 0° 单独起步，看起来才像「同一套 UI」。
-     */
+    /** 运行中动画的负 `animation-delay`，按 1.5s 节拍对齐所有标签。 */
     const SPINNER_PERIOD_MS = 1500
     const spinnerPhaseMs = () => {
       try {
@@ -89,12 +82,24 @@ window.__ModuleLoader__.load({
         return 0
       }
     }
+    /**
+     * 运行中动画的固定相位：只在脚本加载时计算一次。
+     * 如果每次 render 都重新调用 `spinnerPhaseMs()`，宿主刷新列表时
+     * style 里的 `animation-delay` 会变化，浏览器会重置动画时间轴，
+     * 看起来就是鲸尾或底部蓝线「忽然跳回起点」。
+     */
+    const RUNNING_ANIMATION_PHASE = `${spinnerPhaseMs()}ms`
 
     /** 插件 id：locale 命名空间、日志标签、localStorage 键前缀都用它。 */
     const NS = 'dsh-titlebar-tabs'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
-    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats'
+    /**
+     * 配置结构版本：0（无字段）= 0.5.0/0.5.1 的未版本化配置；
+     * 1 起允许区分「旧版默认绿」与「用户在当前版本主动选择绿色」。
+     */
+    const CONFIG_SCHEMA_VERSION = 1
+    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats:v2'
     const STATS_CACHE_TTL = 10 * 60 * 1000
     const STATS_TIMEOUT_MS = 8000
     /** 失败后的短退避：避免离线 / GitHub 限流时每次打开设置都重打接口。 */
@@ -107,8 +112,27 @@ window.__ModuleLoader__.load({
     const ISSUES_URL = `${REPO_URL}/issues`
     const PULLS_URL = `${REPO_URL}/pulls`
     const NPM_URL = 'https://www.npmjs.com/package/dsh-titlebar-tabs'
+    /**
+     * 近 18 个月下载量接口，和 README 徽章 shields.io/npm/d18m（dsh-context 同款）对齐。
+     * npm 的 last-month 是 30 天窗口且通常止于前天，无法直接和 d18m 徽章对比；
+     * 这里用区间端点，截止到 UTC 昨天，窗口起点按 18 个日历月回退。
+     */
+    function npmDownloadsApiUrl(now = Date.now()) {
+      const end = new Date(now)
+      const endDate = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() - 1))
+      const startYear = endDate.getUTCFullYear()
+      const startMonth = endDate.getUTCMonth() - 18
+      // 月末对齐：31 号回退到没有 31 号的月份时夹到该月最后一天，而不是让 Date 溢出到下个月。
+      const lastDay = new Date(Date.UTC(startYear, startMonth + 1, 0)).getUTCDate()
+      const startDate = new Date(Date.UTC(
+        startYear,
+        startMonth,
+        Math.min(endDate.getUTCDate(), lastDay),
+      ))
+      const fmt = (date) => date.toISOString().slice(0, 10)
+      return `https://api.npmjs.org/downloads/point/${fmt(startDate)}:${fmt(endDate)}/dsh-titlebar-tabs`
+    }
     /** 徽章实时数据源（都允许跨域 GET；取不到时徽章只显示占位值，链接照常可点）。 */
-    const NPM_DOWNLOADS_API = 'https://api.npmjs.org/downloads/point/last-month/dsh-titlebar-tabs'
     const GITHUB_API = 'https://api.github.com/repos/zhufei1000/dsh-titlebar-tabs'
 
     /** 顶部默认显示多少个标签。 */
@@ -188,7 +212,7 @@ window.__ModuleLoader__.load({
         'cfg.pr': '提交 PR',
         'cfg.prValue': '打开 GitHub Pull requests',
         'cfg.badgeNpm': 'npm downloads',
-        'cfg.badgeNpmTitle': 'npm 最近 30 天下载量',
+        'cfg.badgeNpmTitle': 'npm 近 18 个月下载量（与 README 徽章一致）',
         'cfg.badgeStars': 'Stars',
         'cfg.badgeStarsTitle': 'GitHub 仓库星数',
         'cfg.dshfind': 'dshfind',
@@ -259,7 +283,7 @@ window.__ModuleLoader__.load({
         'cfg.pr': 'Pull requests',
         'cfg.prValue': 'Open GitHub pull requests',
         'cfg.badgeNpm': 'npm downloads',
-        'cfg.badgeNpmTitle': 'npm downloads in the last 30 days',
+        'cfg.badgeNpmTitle': 'npm downloads in the last 18 months (matches the README badge)',
         'cfg.badgeStars': 'Stars',
         'cfg.badgeStarsTitle': 'GitHub stars',
         'cfg.dshfind': 'dshfind',
@@ -438,7 +462,7 @@ window.__ModuleLoader__.load({
     /**
      * 归一化配置：任何坏值都回落到默认值，渲染层不必重复校验。
      * @param {unknown} value 读到的原始 JSON。
-     * @returns {{caption: string, captionColor: string, fontSize: number, activeColor: string, visibleTabs: number, doneLimit: number, historyDays: number, followSidebar: boolean, attentionFirst: boolean}} 归一化配置。
+     * @returns {{schemaVersion: number, caption: string, captionColor: string, fontSize: number, activeColor: string, visibleTabs: number, doneLimit: number, historyDays: number, followSidebar: boolean, attentionFirst: boolean}} 归一化配置。
      */
     function normalizeConfig(value) {
       const source = value !== null && typeof value === 'object' ? value : {}
@@ -459,11 +483,15 @@ window.__ModuleLoader__.load({
       const caption = typeof source.caption === 'string' && CAPTION_CHOICES.includes(source.caption)
         ? source.caption
         : CAPTION_CHOICES[0]
+      const versioned = typeof source.schemaVersion === 'number'
+        && Number.isFinite(source.schemaVersion)
+        && source.schemaVersion >= CONFIG_SCHEMA_VERSION
       const rawCaptionColor = typeof source.captionColor === 'string'
         ? source.captionColor.trim().toLowerCase()
         : ''
-      // 旧版的默认绿属于「装饰色过度」，升级后自动回到中性默认；用户后来自己选的颜色保留。
-      const captionColor = rawCaptionColor === LEGACY_DEFAULT_CAPTION_COLOR
+      // 只有**未版本化的旧配置**里的 #22c55e 才视为 0.5.0 的旧默认绿并迁移；
+      // 当前 schema 下用户主动重新选择 #22c55e 时原样保留。
+      const captionColor = !versioned && rawCaptionColor === LEGACY_DEFAULT_CAPTION_COLOR
         ? DEFAULT_CAPTION_COLOR
         : normalizeColor(source.captionColor, DEFAULT_CAPTION_COLOR)
       // 0 = 跟随应用；正数夹进允许的字号范围；字符串 / 负数 / 空值都回落成跟随应用。
@@ -471,6 +499,7 @@ window.__ModuleLoader__.load({
         ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.floor(source.fontSize)))
         : FONT_SIZE_FOLLOW
       return {
+        schemaVersion: CONFIG_SCHEMA_VERSION,
         caption,
         captionColor,
         fontSize,
@@ -716,7 +745,7 @@ window.__ModuleLoader__.load({
           id,
           title: titleOf(row),
           workspace: workspaceTitle(row),
-          state: runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined) ? STATE_RUNNING : STATE_READ,
+          state: runningOf(row, lookup(statuses, id)) ? STATE_RUNNING : STATE_READ,
           startedAt,
           updatedAt,
         })
@@ -923,7 +952,7 @@ window.__ModuleLoader__.load({
       let changed = false
       const seen = new Set()
       for (const [id, row] of Object.entries(byId)) {
-        if (!runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined)) continue
+        if (!runningOf(row, lookup(statuses, id))) continue
         seen.add(id)
         const promptAt = lastPromptAtOf(row)
         if (!map.has(id)) {
@@ -962,9 +991,11 @@ window.__ModuleLoader__.load({
       const byId = list?.byId
       if (byId === null || typeof byId !== 'object') return false
       let changed = false
+      const present = new Set()
       for (const [id, row] of Object.entries(byId)) {
+        present.add(id)
         const wasRunning = lastRunning.get(id) === true
-        const isRunning = runningOf(row, isMapLike(statuses) ? statuses.get(id) : undefined)
+        const isRunning = runningOf(row, lookup(statuses, id))
         if (wasRunning && !isRunning) {
           if (id === currentId) {
             if (ledger.delete(id)) changed = true
@@ -975,6 +1006,17 @@ window.__ModuleLoader__.load({
         }
         lastRunning.set(id, isRunning)
         if (id === currentId && !isRunning && ledger.delete(id)) changed = true
+      }
+      // 会话来来去去：清掉已经不在列表里的旧键，避免运行边沿表与本地未读记账无限增长。
+      for (const id of lastRunning.keys()) {
+        if (present.has(id)) continue
+        lastRunning.delete(id)
+        changed = true
+      }
+      for (const id of ledger.keys()) {
+        if (present.has(id)) continue
+        ledger.delete(id)
+        changed = true
       }
       return changed
     }
@@ -1107,7 +1149,7 @@ window.__ModuleLoader__.load({
     function RunningIcon({ size = 15 }) {
       return h('span', {
         className: 'dsh-stabs__tailWag',
-        style: { '--dsh-stabs-phase': `${spinnerPhaseMs()}ms` },
+        style: { '--dsh-stabs-phase': RUNNING_ANIMATION_PHASE },
         'aria-hidden': 'true',
       }, h('svg', {
         className: 'dsh-stabs__tail',
@@ -1161,7 +1203,7 @@ window.__ModuleLoader__.load({
       }, h(NativeFishLogo, { size: 15 }))
     }
 
-    /** 线性图标统一规格：10×10 视框、圆头圆角、1.5 描边。 */
+    /** 线性图标统一规格：12×12 视框、圆头圆角、1.5 描边。 */
     function glyphProps(extra) {
       return {
         className: 'dsh-stabs__glyph',
@@ -1244,7 +1286,7 @@ html:not([data-windows-titlebar]) .dsh-stabs--chrome{display:none}
 html[data-windows-titlebar] .dsh-stabs--header{display:none}
 /* 会话标签文字：默认与左侧栏会话行同字体（14px / 20px / 400，字体族跟随应用）；插件里选了固定字号时
    由 --dsh-stabs-tab-font-size 覆盖，所有标签、> / ∨ / × 按钮与 ∨ 面板一起缩放。 */
-.dsh-stabs__tab{--dsh-stabs-tab-max:220px;flex:0 1 auto;min-width:44px;max-width:var(--dsh-stabs-tab-max);display:inline-flex;align-items:center;height:calc(1em + 10px);padding:0 2px 0 0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;overflow:hidden;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.dsh-stabs__tab{position:relative;--dsh-stabs-tab-max:220px;flex:0 1 auto;min-width:44px;max-width:var(--dsh-stabs-tab-max);display:inline-flex;align-items:center;height:calc(1em + 10px);padding:0 2px 0 0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;overflow:hidden;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
 /* 可聚焦的是内层按钮；外层只负责标签的胶囊外形、状态边框和关闭按钮。 */
 .dsh-stabs__tabMain{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;height:100%;padding:0 2px 0 8px;border:0;background:transparent;color:inherit;font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;text-align:left;cursor:pointer}
 .dsh-stabs__tabMain:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:-2px;border-radius:6px}
@@ -1290,21 +1332,27 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__fish--unread{color:var(--dsw-alias-state-success-primary);opacity:1}
 .dsh-stabs__fish--failed{color:var(--dsw-alias-state-error-primary);opacity:1}
 .dsh-stabs__fish svg{display:block;width:1.1em;height:1.1em}
-/* 进行中的蓝鲸鱼：绕靠近尾部的一点左右摆，像在游，而不是在翻跟头。 */
 /* 进行中的蓝鲸尾：绕尾巴根部左右摆（左下那截几乎定点），像在游。 */
 /* 颜色用 --dsw-alias-state-business-primary（= deepseek-500 那种蓝）：
    --dsw-alias-brand-primary 在官方主题里是中性墨色/近白，拿来当「蓝」会得到一条白尾巴。 */
 .dsh-stabs__tailWag{flex:none;display:grid;place-items:center;width:1.1em;height:1.1em;color:var(--dsw-alias-state-business-primary,#4176e6);transform-origin:38% 66%;animation:dsh-stabs-tail-wag .78s ease-in-out infinite alternate;animation-delay:var(--dsh-stabs-phase,0ms);will-change:transform}
 .dsh-stabs__tail{display:block;width:100%;height:100%}
 @keyframes dsh-stabs-tail-wag{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
-@media (prefers-reduced-motion: reduce){.dsh-stabs__tailWag{animation:none}}
+/* 进行中标签底部：背景保持透明，只让一段蓝色渐变高光沿水平方向循环流动；
+   高光扫过时才有蓝线，静止时不留下常驻的底线。用独立宽度的伪元素做 transform 动画，
+   保证整段高光大部分时间都在标签内，只在首尾短暂消失。只动 transform，不改变布局。 */
+.dsh-stabs__tab[data-state="running"]::after{content:'';position:absolute;left:4px;bottom:1px;width:40%;height:2px;border-radius:999px;pointer-events:none;background:linear-gradient(90deg,transparent 0%,color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 32%,transparent) 18%,var(--dsw-alias-state-business-primary,#4176e6) 50%,color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 32%,transparent) 82%,transparent 100%);animation:dsh-stabs-run-line 1.9s linear infinite;animation-delay:var(--dsh-stabs-phase,0ms);transform:translateX(-110%);will-change:transform}
+@keyframes dsh-stabs-run-line{from{transform:translateX(-110%)}to{transform:translateX(250%)}}
+/* 减少动态效果时没有流动可看：保留一条静态淡蓝线，避免这个状态提示完全消失。 */
+@media (prefers-reduced-motion: reduce){.dsh-stabs__tailWag{animation:none}.dsh-stabs__tab[data-state="running"]::after{width:auto;right:4px;animation:none;transform:none;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 34%,transparent)}}
 .dsh-stabs__dot{position:relative;display:inline-block;flex:none;width:.75em;height:.75em;color:var(--dsw-alias-state-success-primary)}
 /* 光环 + 芯部：一层同色低透明度的柔光，一道内侧高光，深浅色下都有体积感。 */
 .dsh-stabs__dot::before{content:'';position:absolute;inset:-1px;border-radius:50%;background:currentColor;opacity:.16}
 .dsh-stabs__dotCore{position:absolute;inset:20%;border-radius:50%;background:currentColor;box-shadow:inset 0 .5px .5px rgba(255,255,255,.45),inset 0 -.5px .5px rgba(0,0,0,.12)}
 .dsh-stabs__dot[data-state="answer"]{color:var(--dsw-alias-state-warn-primary)}
-@media (prefers-reduced-motion: reduce){.dsh-stabs__spinner-rotor,.dsh-stabs__spinner-arc{animation:none}}
-.dsh-stabs__menu{position:fixed;z-index:1200;min-width:210px;max-width:min(330px,calc(100vw - 24px));max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);box-shadow:0 12px 32px rgba(0,0,0,.28);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1.3;-webkit-app-region:no-drag;animation:dsh-stabs-menu-in .18s ease-out both}
+.dsh-stabs__dot[data-state="failed"]{color:var(--dsw-alias-state-error-primary)}
+.dsh-stabs__dot[data-state="read"]{color:var(--dsw-alias-label-primary)}
+.dsh-stabs__menu{position:fixed;z-index:1200;min-width:210px;max-width:min(330px,calc(100vw - 24px));max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);box-shadow:0 12px 32px rgba(0,0,0,.28);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1.3;-webkit-app-region:no-drag;animation:dsh-stabs-menu-in-left .18s ease-out both}
 /* 从按钮那一侧「长出来」：左对齐（往右展开）时原点在左上，右对齐时在右上。 */
 .dsh-stabs__menu[data-anchor="left"]{transform-origin:top left;animation-name:dsh-stabs-menu-in-left}
 .dsh-stabs__menu[data-anchor="right"]{transform-origin:top right;animation-name:dsh-stabs-menu-in-right}
@@ -1315,7 +1363,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__menuRow{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:1em;line-height:1.3;text-align:left;cursor:pointer}
 .dsh-stabs__menuRow:hover{background:var(--dsw-alias-bg-layer-2)}
 .dsh-stabs__menuLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsh-stabs__menuIconSlot{flex:none;width:12px;height:12px}
 .dsh-stabs__menuWorkspace{flex:none;margin-left:auto;color:var(--dsw-alias-label-secondary);font-size:.78em;white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .dsh-stabs__menuRestore{flex:none;margin-left:auto;padding:1px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:.78em;cursor:pointer}
 .dsh-stabs__menuRestore:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l2)}
@@ -1375,6 +1422,32 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 }
 `
 
+    /**
+     * 整份样式只挂到 document.head 一次：标签条两个变体 + 设置面板共用同一份，
+     * 避免每个组件各渲染一份约 20KB 的 `<style>`，重复解析并占用多份 CSSOM。
+     * 固定 id 让 HMR / 重新启用插件时复用并更新已有节点；插件卸载后节点留着无害。
+     */
+    const STYLE_ELEMENT_ID = 'dsh-titlebar-tabs-style'
+    function ensureStyleElement() {
+      try {
+        if (typeof document === 'undefined' || !document.head) return
+        let node = typeof document.getElementById === 'function'
+          ? document.getElementById(STYLE_ELEMENT_ID)
+          : null
+        if (node === null || node === undefined) {
+          if (typeof document.createElement !== 'function') return
+          node = document.createElement('style')
+          node.id = STYLE_ELEMENT_ID
+          node.setAttribute('data-dsh-titlebar-tabs', '')
+          document.head.appendChild(node)
+        }
+        if (node.textContent !== STYLE_TEXT) node.textContent = STYLE_TEXT
+      } catch {
+        /* 忽略：样式注入失败时宿主仍会渲染，只是没有插件自己的样式 */
+      }
+    }
+    ensureStyleElement()
+
     // ── 顶部标签条 ────────────────────────────────────────────────────────────
 
     /**
@@ -1384,7 +1457,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
      * @returns {Function} 组件。
      */
     function createTabsBar(deps, variant) {
-      const { store, configStore, closeTab, restoreTab, openSession } = deps
+      const { store, configStore, langStore, closeTab, restoreTab, openSession } = deps
 
       /**
        * 面板定位：贴到当前打开它的那个按钮下方，并**朝右展开**（“慢慢往右显示”）；
@@ -1645,6 +1718,8 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
       function TabsBar() {
         const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
         const config = useSyncExternalStore(configStore.subscribe, configStore.getSnapshot)
+        // 语言切换时重渲染，让标题、tooltip 与无障碍文案立刻跟上；数据快照本身没有变。
+        useSyncExternalStore(langStore.subscribe, langStore.getSnapshot)
         const t = deps.translate()
         const [menuOpen, setMenuOpen] = React.useState(null)
         /** 分页窗口起点：`<` / `>` 每次只移动一格，不改变可见条数。 */
@@ -1770,10 +1845,12 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             window.removeEventListener('resize', measureMarquee)
             if (motion && typeof motion.removeEventListener === 'function') motion.removeEventListener('change', measureMarquee)
           }
-        }, [activeId, snapshot, config, page.start, measureMarquee])
+        // 每次渲染后的 effect 已经会重新测量；这里只在真正改变被观察节点或布局配置时重绑 observer，
+        // 不再因为每次会话状态快照更新而 disconnect / reconnect。
+        }, [activeId, config, page.start, measureMarquee])
 
         if (totalKnown === 0) {
-            return h(React.Fragment, null, h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT))
+            return null
         }
         // `<` / `>`：分页滑条；不能往前/往后时按钮消失。
         const showPrev = page.start > 0
@@ -1944,11 +2021,16 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             if (node) tabElsRef.current.set(row.id, node)
             else tabElsRef.current.delete(row.id)
           },
-          style: priorityWidths[row.id] === undefined ? undefined : {
-            flex: `0 0 ${priorityWidths[row.id]}px`,
-            width: `${priorityWidths[row.id]}px`,
-            boxSizing: 'border-box',
-          },
+          style: (() => {
+            const frozenWidth = row.state === STATE_READ ? undefined : priorityWidths[row.id]
+            const style = frozenWidth === undefined ? {} : {
+              flex: `0 0 ${frozenWidth}px`,
+              width: `${frozenWidth}px`,
+              boxSizing: 'border-box',
+            }
+            if (row.state === STATE_RUNNING) style['--dsh-stabs-phase'] = RUNNING_ANIMATION_PHASE
+            return Object.keys(style).length === 0 ? undefined : style
+          })(),
           title: tooltipOf(row, t),
           onClick: () => { openSession(row.id) },
         },
@@ -2069,7 +2151,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         }
 
         return h(React.Fragment, null,
-          h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT),
           h('div', {
             ref: containerRef,
             className: 'dsh-stabs__root',
@@ -2170,9 +2251,11 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
      * @returns {Function} 组件。
      */
     function createSettingsPanel(deps) {
-      const { configStore, setConfig } = deps
+      const { configStore, langStore, setConfig } = deps
       function SettingsPanel() {
         const config = useSyncExternalStore(configStore.subscribe, configStore.getSnapshot)
+        // 语言切换时重渲染，让 t() 重新取当前语言；配置本身没有变。
+        useSyncExternalStore(langStore.subscribe, langStore.getSnapshot)
         const t = deps.translate()
         const [stats, setStats] = React.useState({ npm: undefined, stars: undefined })
         React.useEffect(() => {
@@ -2226,6 +2309,8 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               setStats((prev) => ({ ...prev, [key]: value }))
               persist(key, value)
             } catch {
+              // 组件卸载时 cleanup 会 abort 在途请求，这不是接口失败，不能触发 30s 退避。
+              if (!alive) return
               lastStatsFailureAt = Date.now()
               if (alive) {
                 // 失败不写缓存；保留上一次成功值，没有旧值时显示占位符。
@@ -2236,7 +2321,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               if (controller !== null) controllers.delete(controller)
             }
           }
-          load(NPM_DOWNLOADS_API, 'npm', (data) => data?.downloads)
+          load(npmDownloadsApiUrl(), 'npm', (data) => data?.downloads)
           load(GITHUB_API, 'stars', (data) => data?.stargazers_count)
           return () => {
             alive = false
@@ -2314,7 +2399,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           label),
         h('span', { className: 'dsh-stabs-cfg__badgeSide dsh-stabs-cfg__badgeSide--value' }, value))
         return h(React.Fragment, null,
-          h('style', { 'data-dsh-titlebar-tabs': '' }, STYLE_TEXT),
           h('div', { className: 'dsh-stabs-cfg' },
             h('h4', { className: 'dsh-stabs-cfg__title' }, t('cfg.title')),
             h('div', { className: 'dsh-stabs-cfg__about' },
@@ -2432,7 +2516,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const state = { rowsStore: null, configStore: null, closedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.5.1',
+            version: '0.5.2',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -2463,7 +2547,16 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             })()
           /** 可选的待交互子服务。 */
           const pendingOf = () => safeRead(uiSession, 'pendingInteractions')
-          const configStore = createStore(normalizeConfig(readJson(CONFIG_KEY, null)))
+          const rawConfig = readJson(CONFIG_KEY, null)
+          const initialConfig = normalizeConfig(rawConfig)
+          const configStore = createStore(initialConfig)
+          // 把无版本 / 旧 schema 的已有配置迁移并立即写回：迁移只发生一次，
+          // 之后用户再主动选择 #22c55e 时，schemaVersion 已是 1，不会再被改回中性色。
+          if (rawConfig !== null && typeof rawConfig === 'object' && !Array.isArray(rawConfig)
+            && !(typeof rawConfig.schemaVersion === 'number' && Number.isFinite(rawConfig.schemaVersion)
+              && rawConfig.schemaVersion >= CONFIG_SCHEMA_VERSION)) {
+            writeJson(CONFIG_KEY, initialConfig)
+          }
           /**
            * 本次启动（页面加载）期间关掉的标签。只放内存，不读也不写 localStorage：
            * 刷新或重启后清空，那些会话按正常规则重新出现，不再列进「已关闭的会话」。
@@ -2503,19 +2596,14 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             }
           }
 
-          /** 已归档集合：拿不到时 null（= 不过滤）。 */
-          const archivedIdsOf = () => {
-            const snapshot = workspaceSnapshot()
-            return Array.isArray(snapshot?.archivedSessionIds) ? snapshot.archivedSessionIds : null
-          }
-
-          /** 会话 → 工作区标题（悬停提示用），拿不到注册表时回落到 cwd 末段。 */
-          const workspaceOf = (row) => workspaceIndexOf(workspaceSnapshot()?.items)(row)
-
           /** 侧栏揭示的序号守卫：新的一次点击让旧的等待循环立刻退出。 */
           let revealSeq = 0
-          /** 揭示过程的调试轨迹（只有最近 40 条，供 `__DSH_SESSION_TABS__.revealLog()` 查）。 */
+          /** 揭示过程的调试轨迹；最多保留最近 80 条，`revealLog()` 对外返回最近 40 条。 */
           const revealLog = []
+          const logReveal = (entry) => {
+            revealLog.push(entry)
+            if (revealLog.length > 80) revealLog.splice(0, revealLog.length - 80)
+          }
           /** 插件卸载后停止等待循环。 */
           let disposed = false
           try {
@@ -2525,10 +2613,9 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           }
 
           /** 当前主视图会话 id（与侧栏同一判据：retainedBy.mainView > 0）。 */
-          const currentIdOf = () => {
+          const currentIdOf = (list = sessions?.list?.getSnapshot?.()) => {
             try {
-              const snapshot = sessions?.list?.getSnapshot?.()
-              const byId = snapshot?.byId
+              const byId = list?.byId
               if (byId === null || typeof byId !== 'object') return undefined
               for (const id of Object.keys(byId)) {
                 if ((byId[id]?.retainedBy?.mainView ?? 0) > 0) return id
@@ -2546,11 +2633,16 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               const pending = pendingOf()?.getSnapshot?.() ?? new Map()
               const statuses = sessionStatusOf()?.getSnapshot?.() ?? new Map()
               const config = configStore.getSnapshot()
-              const archivedIds = archivedIdsOf()
-              const resolveWorkspace = workspaceIndexOf(workspaceSnapshot()?.items)
+              const closedAt = closedStore.getSnapshot()
+              const workspaceSnapshotValue = workspaceSnapshot()
+              // 归档 id 转成 Set：否则每个会话都要对归档数组做一次 includes，O(会话数 × 归档数)。
+              const archivedIds = Array.isArray(workspaceSnapshotValue?.archivedSessionIds)
+                ? new Set(workspaceSnapshotValue.archivedSessionIds)
+                : null
+              const resolveWorkspace = workspaceIndexOf(workspaceSnapshotValue?.items)
               const now = Date.now()
               trackRunStarts(runStartedAt, list, now, statuses)
-              const currentId = currentIdOf()
+              const currentId = currentIdOf(list)
               updateUnreadEdges(lastRunning, unreadLedger, list, currentId, now, statuses)
               const derived = deriveRows({
                 list,
@@ -2558,7 +2650,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
                 statuses,
                 workspaceOf: resolveWorkspace,
                 localUnread: unreadLedger,
-                closedAt: closedStore.getSnapshot(),
+                closedAt,
                 runStartedAt,
                 archivedIds,
                 config,
@@ -2568,7 +2660,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               const history = deriveHistory({
                 list,
                 runStartedAt,
-                closedAt: closedStore.getSnapshot(),
+                closedAt,
                 archivedIds,
                 workspaceOf: resolveWorkspace,
                 onBar,
@@ -2592,11 +2684,34 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             }
           }
 
+          /**
+           * 订阅回调用微任务合并：同一轮事件里 list / pending / status 连续变化时，
+           * 只在一轮事件结束后推导一次；closeTab、setConfig 等用户动作仍用 recomputeNow 立即生效。
+           */
+          let recomputeQueued = false
+          const recomputeNow = () => {
+            recomputeQueued = false
+            recompute()
+          }
+          const scheduleRecompute = () => {
+            if (recomputeQueued || disposed) return
+            recomputeQueued = true
+            const flush = () => {
+              if (!recomputeQueued) return
+              recomputeQueued = false
+              if (disposed) return
+              recompute()
+            }
+            if (typeof queueMicrotask === 'function') queueMicrotask(flush)
+            else if (typeof Promise === 'function') Promise.resolve().then(flush)
+            else setTimeout(flush, 0)
+          }
+
           /** 打开会话：官方受支持通道，切换主视图即跳转。 */
           const openSession = (sessionId) => {
             if (typeof sessionId !== 'string' || sessionId === '') return
             // 打开即视为看过：绿点当场消失，不用等下一次快照。
-            if (unreadLedger.delete(sessionId)) recompute()
+            if (unreadLedger.delete(sessionId)) recomputeNow()
             try {
               const workspace = ctx.get?.('uiWorkspace')
               if (typeof workspace?.openSession === 'function') workspace.openSession(sessionId)
@@ -2625,20 +2740,20 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             const startedAt = Date.now()
             let attempts = 0
             let expandTried = false
-            revealLog.push({ at: 'start', sessionId, seq, disposed })
+            logReveal({ at: 'start', sessionId, seq, disposed })
             // 用定时器而不是 rAF：窗口在后台 / 被遮挡时 rAF 会被节流甚至完全不触发，
             // 而「点了标签就该看见侧栏动」不该受可见性影响。16ms 的粒度对这里足够。
             const schedule = (fn) => setTimeout(fn, 16)
             const step = () => {
               if (disposed || seq !== revealSeq) {
-                revealLog.push({ at: 'bail', seq, disposed, current: revealSeq })
+                logReveal({ at: 'bail', seq, disposed, current: revealSeq })
                 return
               }
               attempts += 1
               try {
                 const doc = typeof document === 'undefined' ? null : document
                 const row = findRowByKey(doc, `${SESSION_ROW_PREFIX}${sessionId}`)
-                revealLog.push({ at: 'step', attempts, found: row !== null })
+                logReveal({ at: 'step', attempts, found: row !== null })
                 if (row !== null) {
                   scrollRowIntoView(row)
                   return
@@ -2672,7 +2787,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             if (typeof sessionId !== 'string' || sessionId === '') return
             const next = { ...closedStore.getSnapshot(), [sessionId]: Date.now() }
             closedStore.set(normalizeClosed(next))
-            recompute()
+            recomputeNow()
           }
 
           /** 把一个被关闭的标签放回顶栏。 */
@@ -2682,7 +2797,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             const next = { ...current }
             delete next[sessionId]
             closedStore.set(normalizeClosed(next))
-            recompute()
+            recomputeNow()
           }
 
           /** 写配置：归一化 → 落盘 → 重算（唯一入口，避免「改了配置界面不动」）。 */
@@ -2690,12 +2805,13 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             const next = normalizeConfig({ ...configStore.getSnapshot(), ...(patch ?? {}) })
             configStore.set(next)
             writeJson(CONFIG_KEY, next)
-            recompute()
+            recomputeNow()
           }
 
           const deps = {
             store: rowsStore,
             configStore,
+            langStore,
             translate,
             openSession,
             closeTab,
@@ -2723,14 +2839,14 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             console.warn(`[${NS}] 注册插槽失败（已忽略）`, error)
           }
 
-          // 订阅：任何一条来源变化都合并成一次推导。`slots` 已由 inject 保证，
+          // 订阅：同一轮事件里的来源变化由 scheduleRecompute 合并成一次推导。`slots` 已由 inject 保证，
           // 其余服务都按「拿不到就跳过」处理，缺一个不影响标签条本身。
           try {
             ctx.effect(() => {
               const disposers = []
               const add = (source) => {
                 try {
-                  if (typeof source?.subscribe === 'function') disposers.push(source.subscribe(() => { recompute() }))
+                  if (typeof source?.subscribe === 'function') disposers.push(source.subscribe(() => { scheduleRecompute() }))
                 } catch (error) {
                   console.warn(`[${NS}] 订阅失败`, error)
                 }
@@ -2741,7 +2857,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               const onStorage = (event) => {
                 if (event.key !== CONFIG_KEY && event.key !== null) return
                 configStore.set(normalizeConfig(readJson(CONFIG_KEY, null)))
-                recompute()
+                recomputeNow()
               }
               try {
                 window.addEventListener('storage', onStorage)
@@ -2762,7 +2878,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               } catch {
                 /* 忽略 */
               }
-              recompute()
+              recomputeNow()
               return () => {
                 for (const dispose of disposers) {
                   try {
@@ -2779,7 +2895,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           }
           // 订阅没装上时至少推导一次，让标签条有内容。
           try {
-            recompute()
+            recomputeNow()
           } catch (error) {
             errors.push({ stage: 'recompute', message: String(error?.message ?? error) })
           }
@@ -2787,14 +2903,14 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.5.1',
+              version: '0.5.2',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
               history: () => rowsStore.getSnapshot().history ?? [],
               config: () => configStore.getSnapshot(),
               closed: () => closedStore.getSnapshot(),
-              recompute,
+              recompute: recomputeNow,
               reveal: (sessionId) => revealSessionInSidebar(sessionId),
               revealLog: () => revealLog.slice(-40),
               closeTab,

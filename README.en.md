@@ -10,7 +10,7 @@ Session tabs in the DeepSeek Harness titlebar. Five states read at a glance:
 
 | State | Icon |
 |---|---|
-| Running | ![blue whale tail](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-running.svg) **blue DeepSeek whale tail**, swishing side to side |
+| Running | ![blue whale tail](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-running.svg) **blue DeepSeek whale tail**, swishing side to side, with a flowing blue line along the bottom of the tab |
 | Waiting for your choice (approval / plan review / question) | ![amber shark](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-answer.svg) **amber shark** |
 | Finished with an error | ![red shark](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-failed.svg) **red shark** |
 | Finished, unread | ![green shark](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-unread.svg) **green shark** |
@@ -54,12 +54,12 @@ newest first: the turn that started most recently sits furthest left.
 Opening the plugin detail page reads public counts from `api.npmjs.org` and `api.github.com`; no Session
 content is sent, the counts are cached for 10 minutes, and failures back off for 30 seconds.
 
-## What's new in 0.5.1
+## What's new in 0.5.2
 
-- **Caption and dividers**: the caption uses the theme's secondary label colour at a compact size; its tail line and the read divider are neutral short capsules instead of state green.
-- **Read-group paging**: `<` / `>` move one Session at a time; running, waiting, failed and unread Sessions stay on the bar.
-- **Frozen widths**: priority tab widths are locked before paging, so the read group cannot stretch or squeeze them; a window resize re-measures them.
-- **Smooth paging**: read pages slide and fade by direction instead of animating their width from zero.
+- **Running state**: keep the blue whale tail swishing and add a transparent-base flowing blue highlight along the bottom of running tabs; fix the whale tail / line jumping back when the host refreshes and recalculates animation phase.
+- **Download badge alignment**: the plugin info card now shows the rolling 18-month npm download count, matching the README `npm/d18m` badge and `dsh-context`; month-end dates are clamped correctly.
+- **Config migration**: configs carry `schemaVersion`; the legacy default green `#22c55e` migrates once, and a green chosen afterwards in Settings is preserved.
+- **Stability and performance**: fix locale switches not refreshing, settings unmount aborts causing a 30-second backoff, frozen paging widths leaking onto read tabs, missing failed/read fallback dot colours, plain-object status tables missing running sessions, and stale unread bookkeeping; inject one shared stylesheet, batch subscription recomputes in a microtask, and stop rebuilding the marquee observer on every snapshot.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full bilingual notes.
 

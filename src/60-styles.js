@@ -30,7 +30,7 @@ html:not([data-windows-titlebar]) .dsh-stabs--chrome{display:none}
 html[data-windows-titlebar] .dsh-stabs--header{display:none}
 /* 会话标签文字：默认与左侧栏会话行同字体（14px / 20px / 400，字体族跟随应用）；插件里选了固定字号时
    由 --dsh-stabs-tab-font-size 覆盖，所有标签、> / ∨ / × 按钮与 ∨ 面板一起缩放。 */
-.dsh-stabs__tab{--dsh-stabs-tab-max:220px;flex:0 1 auto;min-width:44px;max-width:var(--dsh-stabs-tab-max);display:inline-flex;align-items:center;height:calc(1em + 10px);padding:0 2px 0 0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;overflow:hidden;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.dsh-stabs__tab{position:relative;--dsh-stabs-tab-max:220px;flex:0 1 auto;min-width:44px;max-width:var(--dsh-stabs-tab-max);display:inline-flex;align-items:center;height:calc(1em + 10px);padding:0 2px 0 0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;overflow:hidden;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
 /* 可聚焦的是内层按钮；外层只负责标签的胶囊外形、状态边框和关闭按钮。 */
 .dsh-stabs__tabMain{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;height:100%;padding:0 2px 0 8px;border:0;background:transparent;color:inherit;font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;text-align:left;cursor:pointer}
 .dsh-stabs__tabMain:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:-2px;border-radius:6px}
@@ -76,21 +76,27 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__fish--unread{color:var(--dsw-alias-state-success-primary);opacity:1}
 .dsh-stabs__fish--failed{color:var(--dsw-alias-state-error-primary);opacity:1}
 .dsh-stabs__fish svg{display:block;width:1.1em;height:1.1em}
-/* 进行中的蓝鲸鱼：绕靠近尾部的一点左右摆，像在游，而不是在翻跟头。 */
 /* 进行中的蓝鲸尾：绕尾巴根部左右摆（左下那截几乎定点），像在游。 */
 /* 颜色用 --dsw-alias-state-business-primary（= deepseek-500 那种蓝）：
    --dsw-alias-brand-primary 在官方主题里是中性墨色/近白，拿来当「蓝」会得到一条白尾巴。 */
 .dsh-stabs__tailWag{flex:none;display:grid;place-items:center;width:1.1em;height:1.1em;color:var(--dsw-alias-state-business-primary,#4176e6);transform-origin:38% 66%;animation:dsh-stabs-tail-wag .78s ease-in-out infinite alternate;animation-delay:var(--dsh-stabs-phase,0ms);will-change:transform}
 .dsh-stabs__tail{display:block;width:100%;height:100%}
 @keyframes dsh-stabs-tail-wag{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
-@media (prefers-reduced-motion: reduce){.dsh-stabs__tailWag{animation:none}}
+/* 进行中标签底部：背景保持透明，只让一段蓝色渐变高光沿水平方向循环流动；
+   高光扫过时才有蓝线，静止时不留下常驻的底线。用独立宽度的伪元素做 transform 动画，
+   保证整段高光大部分时间都在标签内，只在首尾短暂消失。只动 transform，不改变布局。 */
+.dsh-stabs__tab[data-state="running"]::after{content:'';position:absolute;left:4px;bottom:1px;width:40%;height:2px;border-radius:999px;pointer-events:none;background:linear-gradient(90deg,transparent 0%,color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 32%,transparent) 18%,var(--dsw-alias-state-business-primary,#4176e6) 50%,color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 32%,transparent) 82%,transparent 100%);animation:dsh-stabs-run-line 1.9s linear infinite;animation-delay:var(--dsh-stabs-phase,0ms);transform:translateX(-110%);will-change:transform}
+@keyframes dsh-stabs-run-line{from{transform:translateX(-110%)}to{transform:translateX(250%)}}
+/* 减少动态效果时没有流动可看：保留一条静态淡蓝线，避免这个状态提示完全消失。 */
+@media (prefers-reduced-motion: reduce){.dsh-stabs__tailWag{animation:none}.dsh-stabs__tab[data-state="running"]::after{width:auto;right:4px;animation:none;transform:none;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4176e6) 34%,transparent)}}
 .dsh-stabs__dot{position:relative;display:inline-block;flex:none;width:.75em;height:.75em;color:var(--dsw-alias-state-success-primary)}
 /* 光环 + 芯部：一层同色低透明度的柔光，一道内侧高光，深浅色下都有体积感。 */
 .dsh-stabs__dot::before{content:'';position:absolute;inset:-1px;border-radius:50%;background:currentColor;opacity:.16}
 .dsh-stabs__dotCore{position:absolute;inset:20%;border-radius:50%;background:currentColor;box-shadow:inset 0 .5px .5px rgba(255,255,255,.45),inset 0 -.5px .5px rgba(0,0,0,.12)}
 .dsh-stabs__dot[data-state="answer"]{color:var(--dsw-alias-state-warn-primary)}
-@media (prefers-reduced-motion: reduce){.dsh-stabs__spinner-rotor,.dsh-stabs__spinner-arc{animation:none}}
-.dsh-stabs__menu{position:fixed;z-index:1200;min-width:210px;max-width:min(330px,calc(100vw - 24px));max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);box-shadow:0 12px 32px rgba(0,0,0,.28);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1.3;-webkit-app-region:no-drag;animation:dsh-stabs-menu-in .18s ease-out both}
+.dsh-stabs__dot[data-state="failed"]{color:var(--dsw-alias-state-error-primary)}
+.dsh-stabs__dot[data-state="read"]{color:var(--dsw-alias-label-primary)}
+.dsh-stabs__menu{position:fixed;z-index:1200;min-width:210px;max-width:min(330px,calc(100vw - 24px));max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);box-shadow:0 12px 32px rgba(0,0,0,.28);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1.3;-webkit-app-region:no-drag;animation:dsh-stabs-menu-in-left .18s ease-out both}
 /* 从按钮那一侧「长出来」：左对齐（往右展开）时原点在左上，右对齐时在右上。 */
 .dsh-stabs__menu[data-anchor="left"]{transform-origin:top left;animation-name:dsh-stabs-menu-in-left}
 .dsh-stabs__menu[data-anchor="right"]{transform-origin:top right;animation-name:dsh-stabs-menu-in-right}
@@ -101,7 +107,6 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__menuRow{display:flex;align-items:center;gap:6px;width:100%;padding:5px 6px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:1em;line-height:1.3;text-align:left;cursor:pointer}
 .dsh-stabs__menuRow:hover{background:var(--dsw-alias-bg-layer-2)}
 .dsh-stabs__menuLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsh-stabs__menuIconSlot{flex:none;width:12px;height:12px}
 .dsh-stabs__menuWorkspace{flex:none;margin-left:auto;color:var(--dsw-alias-label-secondary);font-size:.78em;white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .dsh-stabs__menuRestore{flex:none;margin-left:auto;padding:1px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:.78em;cursor:pointer}
 .dsh-stabs__menuRestore:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l2)}
@@ -160,3 +165,29 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
   .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}
 }
 `
+
+    /**
+     * 整份样式只挂到 document.head 一次：标签条两个变体 + 设置面板共用同一份，
+     * 避免每个组件各渲染一份约 20KB 的 `<style>`，重复解析并占用多份 CSSOM。
+     * 固定 id 让 HMR / 重新启用插件时复用并更新已有节点；插件卸载后节点留着无害。
+     */
+    const STYLE_ELEMENT_ID = 'dsh-titlebar-tabs-style'
+    function ensureStyleElement() {
+      try {
+        if (typeof document === 'undefined' || !document.head) return
+        let node = typeof document.getElementById === 'function'
+          ? document.getElementById(STYLE_ELEMENT_ID)
+          : null
+        if (node === null || node === undefined) {
+          if (typeof document.createElement !== 'function') return
+          node = document.createElement('style')
+          node.id = STYLE_ELEMENT_ID
+          node.setAttribute('data-dsh-titlebar-tabs', '')
+          document.head.appendChild(node)
+        }
+        if (node.textContent !== STYLE_TEXT) node.textContent = STYLE_TEXT
+      } catch {
+        /* 忽略：样式注入失败时宿主仍会渲染，只是没有插件自己的样式 */
+      }
+    }
+    ensureStyleElement()
