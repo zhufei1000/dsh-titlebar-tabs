@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 — 2026-12-23
+
+### 中文
+
+- **标题与分割线视觉收敛**：开头标题改用主题次级文字色和更紧凑的字号；标题后的提示线与已读分割线改为中性短胶囊，不再使用状态绿，也不再跟随标题自定义色。旧版默认绿会在读取配置时自动迁移，其他自定义颜色保留。
+- **设置文案**：标题颜色改为「标题文字颜色」，说明默认跟随主题、分割线保持中性；字号说明同步改为标题自动缩放到 11–14px。
+
+### English
+
+- **Quieter caption and dividers**: the caption now uses the theme’s secondary label colour at a compact size; its tail line and the read divider are neutral short capsules instead of state green and no longer follow the caption colour. The old default green migrates automatically while other custom colours are preserved.
+- **Settings copy**: caption colour is now "Caption text color", explaining that the neutral divider does not follow it and the caption scales to 11–14 px.
+
 ## 0.5.0 — 2026-12-22
 
 ### 中文

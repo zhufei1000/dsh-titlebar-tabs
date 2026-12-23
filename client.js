@@ -135,8 +135,10 @@ window.__ModuleLoader__.load({
      * 切换**，状态只是附带信息；叫「会话」也跟左侧栏用同一个词，眼睛不用学第二套说法。
      */
     const CAPTION_CHOICES = Object.freeze(['sessions', 'status', 'chat', 'none'])
-    /** 标题默认颜色：状态绿（与 `--dsw-static-green-500` 相同）。 */
-    const DEFAULT_CAPTION_COLOR = '#22c55e'
+    /** 标题默认颜色：中性灰蓝；实际渲染跟随主题的 `label-secondary`。 */
+    const DEFAULT_CAPTION_COLOR = '#8b95a5'
+    /** 0.5.0 及以前的默认标题绿色；读取旧配置时迁移到新的中性默认。 */
+    const LEGACY_DEFAULT_CAPTION_COLOR = '#22c55e'
     /** 选中会话条默认外框颜色：鲸尾蓝（与 `--dsw-static-deepseek-500` 相同）。 */
     const DEFAULT_ACTIVE_COLOR = '#4176e6'
     /** 字体大小「跟随应用」的取值：0 表示不覆盖，继承宿主字号。 */
@@ -207,10 +209,10 @@ window.__ModuleLoader__.load({
         'cfg.attention': '让「等待选择」排在进行中之前',
         'cfg.attentionHint': '默认进行中的会话永远在最前，按开始时间从晚到早排（最近开始的在最左）。',
         'cfg.unit': '{n} 个',
-        'cfg.captionColor': '开头标题的颜色',
-        'cfg.captionColorHint': '默认是状态绿；点色块可以自己挑一个颜色，标题后面的竖线跟着变色。',
+        'cfg.captionColor': '标题文字颜色',
+        'cfg.captionColorHint': '默认跟随主题的次级文字色，标题保持安静；点色块可以自己挑一个颜色。已读分割线固定为中性短胶囊，不再跟着变色。',
         'cfg.fontSize': '字体大小',
-        'cfg.fontSizeHint': '默认跟随应用：「会话状态」等标题跟随 DSH 设置里的字号大小，会话标签的字体与左侧栏会话行一致（14 px）；也可以选一个固定字号统一覆盖。',
+        'cfg.fontSizeHint': '默认跟随应用：开头标题随 DSH 的字号自动缩放到紧凑区间（约 11–14 px），会话标签与左侧栏会话行同字体（14 px）；也可以选一个固定字号，标签、按钮和标题一起缩放。',
         'cfg.fontSizeFollow': '跟随应用',
         'cfg.px': '{n} px',
         'cfg.activeColor': '选中会话条的外框颜色',
@@ -278,10 +280,10 @@ window.__ModuleLoader__.load({
         'cfg.attention': 'Put "needs your choice" ahead of running',
         'cfg.attentionHint': 'By default running Sessions come first, newest start first (most recently started on the left).',
         'cfg.unit': '{n}',
-        'cfg.captionColor': 'Caption color',
-        'cfg.captionColorHint': 'State green by default; click the swatch to pick your own color. The divider follows it.',
+        'cfg.captionColor': 'Caption text color',
+        'cfg.captionColorHint': 'Follows the theme’s secondary label color by default, keeping the caption quiet; click the swatch to pick your own color. The read divider stays a neutral short capsule and no longer follows it.',
         'cfg.fontSize': 'Font size',
-        'cfg.fontSizeHint': 'Follows the app by default: the caption uses DSH\'s Font size setting, while Session tabs match the left sidebar\'s Session rows (14 px). Pick a fixed size to override both.',
+        'cfg.fontSizeHint': 'Follows the app by default: the caption scales compactly from DSH\'s Font size setting (about 11–14 px), while Session tabs match the left sidebar\'s Session rows (14 px). Pick a fixed size to scale tabs, buttons and caption together.',
         'cfg.fontSizeFollow': 'Follow app',
         'cfg.px': '{n} px',
         'cfg.activeColor': 'Selected tab outline color',
@@ -457,13 +459,20 @@ window.__ModuleLoader__.load({
       const caption = typeof source.caption === 'string' && CAPTION_CHOICES.includes(source.caption)
         ? source.caption
         : CAPTION_CHOICES[0]
+      const rawCaptionColor = typeof source.captionColor === 'string'
+        ? source.captionColor.trim().toLowerCase()
+        : ''
+      // 旧版的默认绿属于「装饰色过度」，升级后自动回到中性默认；用户后来自己选的颜色保留。
+      const captionColor = rawCaptionColor === LEGACY_DEFAULT_CAPTION_COLOR
+        ? DEFAULT_CAPTION_COLOR
+        : normalizeColor(source.captionColor, DEFAULT_CAPTION_COLOR)
       // 0 = 跟随应用；正数夹进允许的字号范围；字符串 / 负数 / 空值都回落成跟随应用。
       const fontSize = typeof source.fontSize === 'number' && Number.isFinite(source.fontSize) && source.fontSize > 0
         ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.floor(source.fontSize)))
         : FONT_SIZE_FOLLOW
       return {
         caption,
-        captionColor: normalizeColor(source.captionColor, DEFAULT_CAPTION_COLOR),
+        captionColor,
         fontSize,
         activeColor: normalizeColor(source.activeColor, DEFAULT_ACTIVE_COLOR),
         visibleTabs: clamp(source.visibleTabs, MIN_VISIBLE_TABS, MAX_VISIBLE_TABS, DEFAULT_VISIBLE_TABS),
@@ -1215,15 +1224,18 @@ window.__ModuleLoader__.load({
 /* 标签区**按内容宽度**排，不抢占剩余空间：这样 <、> 与 ∨ 紧跟在标签后面，
    而不是被推到标题栏最右端。放不下时整块一起收缩（标签自己省略号），分页按钮不会被挤出去。 */
 .dsh-stabs__tabs{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden}
-/* 已完成且已读的分组边界：颜色跟标题一致。 */
-.dsh-stabs__divider{flex:none;width:1px;height:1.2em;background:var(--dsh-stabs-caption-color,#22c55e)}
-/* 开头的标题：颜色在设置里选（默认状态绿）。字号默认跟随 DSH 设置里的「字号大小」(--dsh-content-font-size)；
-   插件里选了固定字号时由 --dsh-stabs-caption-font-size 覆盖。后面跟一条同色竖线。 */
-.dsh-stabs__caption{flex:none;display:inline-flex;align-items:center;gap:5px;height:calc(1em + 8px);padding-right:7px;color:var(--dsh-stabs-caption-color,#22c55e);font-size:var(--dsh-stabs-caption-font-size,var(--dsh-content-font-size,14px));letter-spacing:.06em;white-space:nowrap;user-select:none}
+/* 已完成且已读的分组边界：中性短胶囊，比 1px hairline 更容易看见，又不用状态色抢图标。
+   颜色由 label-secondary 与 border-l2 混合，深浅主题都保持柔和但清晰的对比。 */
+.dsh-stabs__divider{flex:none;align-self:center;width:2px;height:14px;margin:0 3px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 42%,var(--dsw-alias-border-l2))}
+/* 开头的标题：默认跟随主题的次级文字色（不再默认状态绿），保持轻量的分组标签感。
+   字号从 DSH 的「字号大小」自动缩放到紧凑区间（11–14px），比会话标签小半档；固定字号时同样缩放。
+   后面只留一条很淡的中性短线作为侧栏边界提示，不跟着自定义标题色变色。 */
+.dsh-stabs__caption{flex:none;display:inline-flex;align-items:center;gap:6px;height:calc(1em + 8px);padding-right:4px;color:var(--dsw-alias-label-secondary);font-size:clamp(11px,calc(var(--dsh-stabs-caption-font-size,var(--dsh-content-font-size,14px)) * .82),14px);font-weight:600;letter-spacing:.04em;white-space:nowrap;user-select:none}
+.dsh-stabs[data-caption-custom="1"] .dsh-stabs__caption{color:var(--dsh-stabs-caption-color,#8b95a5)}
 .dsh-stabs__captionText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsh-stabs__caption::after{content:'';width:1px;height:1.2em;background:color-mix(in srgb,var(--dsh-stabs-caption-color,#22c55e) 60%,transparent);opacity:.9}
+.dsh-stabs__caption::after{content:'';flex:none;width:2px;height:10px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 30%,var(--dsw-alias-border-l2))}
 /* 与左侧栏对齐：标题框从菜单锚点撑到侧栏右边界，文字靠右；负 margin 抵掉 row 的 gap，
-   让首个标签的左缘正好落在侧栏那条竖线上（标题末尾的竖线也落在同一条线上）。 */
+   让首个标签的左缘正好落在侧栏那条竖线上（标题末尾的淡细线也落在同一条线上）。 */
 .dsh-stabs[data-align="sidebar"] .dsh-stabs__caption{width:var(--dsh-stabs-caption-w);justify-content:flex-end;padding-right:0;margin-right:-4px;overflow:hidden}
 .dsh-stabs__caption--empty::after{display:none}
 .dsh-stabs--chrome{position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);left:calc(var(--dsh-windows-menu-start,48px) + 108px);right:calc(var(--dsh-stabs-caption,138px) + 8px);z-index:1090;display:flex;align-items:center;pointer-events:auto}
@@ -1356,6 +1368,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 @media (forced-colors: active){
   .dsh-stabs__tab,.dsh-stabs__prev,.dsh-stabs__more,.dsh-stabs__history,.dsh-stabs__menu,.dsh-stabs-cfg__select,.dsh-stabs-cfg__color,.dsh-stabs-cfg__reset{border-color:CanvasText}
   .dsh-stabs__divider{background:CanvasText}
+  .dsh-stabs__caption::after{background:CanvasText}
   .dsh-stabs__tab[data-active="true"]{border-color:Highlight;box-shadow:none}
   .dsh-stabs__history[aria-expanded="true"]{border-color:Highlight}
   .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}
@@ -1783,7 +1796,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           : undefined
         /**
          * 外观变量挂在包裹层上：标签条与弹出面板（display:contents 的子节点）都会继承。
-         *   - 开头标题颜色，默认状态绿；
+         *   - 开头标题颜色：默认跟随主题次级文字色，只有用户自定义时才用 --dsh-stabs-caption-color；
          *   - 选中会话条外框颜色，默认鲸尾蓝；
          *   - 字体大小：0 = 跟随应用（不写覆盖变量）：
          *       标题用 DSH 设置里的「字号大小」（body 上的 --dsh-content-font-size，CSS 兜底 14px）；
@@ -2067,6 +2080,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             className: `dsh-stabs dsh-stabs--${variant}`,
             style,
             'data-align': alignToSidebar ? 'sidebar' : undefined,
+            'data-caption-custom': config.captionColor === DEFAULT_CAPTION_COLOR ? undefined : '1',
             role: 'group',
             'aria-label': t('a11y.bar'),
             tabIndex: -1,
@@ -2418,7 +2432,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const state = { rowsStore: null, configStore: null, closedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.5.0',
+            version: '0.5.1',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -2773,7 +2787,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.5.0',
+              version: '0.5.1',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),

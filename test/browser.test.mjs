@@ -191,7 +191,21 @@ test('分页滑条：> 移动一格、< 回退，分割线跟随已读分组', {
     assert.equal(steps.get('next')?.prev, true)
     assert.equal(steps.get('next')?.divider, 1)
     assert.equal(steps.get('next')?.prevBesideDivider, true)
-    assert.equal(steps.get('next')?.dividerColor, steps.get('next')?.captionColor)
+    assert.notEqual(
+      steps.get('next')?.dividerColor,
+      steps.get('next')?.captionColor,
+      '已读分割线应使用中性短胶囊，而不是标题色',
+    )
+    assert.notEqual(
+      steps.get('next')?.dividerColor,
+      'rgba(0, 0, 0, 0)',
+      '已读分割线必须有可见的中性色',
+    )
+    assert.equal(
+      steps.get('next')?.captionColor,
+      'rgb(91, 102, 117)',
+      '默认标题应跟随主题次级文字色',
+    )
     assert.deepEqual(
       steps.get('next')?.titles?.slice(0, 6),
       steps.get('initial')?.titles?.slice(0, 6),

@@ -150,13 +150,20 @@
       const caption = typeof source.caption === 'string' && CAPTION_CHOICES.includes(source.caption)
         ? source.caption
         : CAPTION_CHOICES[0]
+      const rawCaptionColor = typeof source.captionColor === 'string'
+        ? source.captionColor.trim().toLowerCase()
+        : ''
+      // 旧版的默认绿属于「装饰色过度」，升级后自动回到中性默认；用户后来自己选的颜色保留。
+      const captionColor = rawCaptionColor === LEGACY_DEFAULT_CAPTION_COLOR
+        ? DEFAULT_CAPTION_COLOR
+        : normalizeColor(source.captionColor, DEFAULT_CAPTION_COLOR)
       // 0 = 跟随应用；正数夹进允许的字号范围；字符串 / 负数 / 空值都回落成跟随应用。
       const fontSize = typeof source.fontSize === 'number' && Number.isFinite(source.fontSize) && source.fontSize > 0
         ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.floor(source.fontSize)))
         : FONT_SIZE_FOLLOW
       return {
         caption,
-        captionColor: normalizeColor(source.captionColor, DEFAULT_CAPTION_COLOR),
+        captionColor,
         fontSize,
         activeColor: normalizeColor(source.activeColor, DEFAULT_ACTIVE_COLOR),
         visibleTabs: clamp(source.visibleTabs, MIN_VISIBLE_TABS, MAX_VISIBLE_TABS, DEFAULT_VISIBLE_TABS),

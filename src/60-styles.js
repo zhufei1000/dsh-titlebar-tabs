@@ -10,15 +10,18 @@
 /* 标签区**按内容宽度**排，不抢占剩余空间：这样 <、> 与 ∨ 紧跟在标签后面，
    而不是被推到标题栏最右端。放不下时整块一起收缩（标签自己省略号），分页按钮不会被挤出去。 */
 .dsh-stabs__tabs{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden}
-/* 已完成且已读的分组边界：颜色跟标题一致。 */
-.dsh-stabs__divider{flex:none;width:1px;height:1.2em;background:var(--dsh-stabs-caption-color,#22c55e)}
-/* 开头的标题：颜色在设置里选（默认状态绿）。字号默认跟随 DSH 设置里的「字号大小」(--dsh-content-font-size)；
-   插件里选了固定字号时由 --dsh-stabs-caption-font-size 覆盖。后面跟一条同色竖线。 */
-.dsh-stabs__caption{flex:none;display:inline-flex;align-items:center;gap:5px;height:calc(1em + 8px);padding-right:7px;color:var(--dsh-stabs-caption-color,#22c55e);font-size:var(--dsh-stabs-caption-font-size,var(--dsh-content-font-size,14px));letter-spacing:.06em;white-space:nowrap;user-select:none}
+/* 已完成且已读的分组边界：中性短胶囊，比 1px hairline 更容易看见，又不用状态色抢图标。
+   颜色由 label-secondary 与 border-l2 混合，深浅主题都保持柔和但清晰的对比。 */
+.dsh-stabs__divider{flex:none;align-self:center;width:2px;height:14px;margin:0 3px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 42%,var(--dsw-alias-border-l2))}
+/* 开头的标题：默认跟随主题的次级文字色（不再默认状态绿），保持轻量的分组标签感。
+   字号从 DSH 的「字号大小」自动缩放到紧凑区间（11–14px），比会话标签小半档；固定字号时同样缩放。
+   后面只留一条很淡的中性短线作为侧栏边界提示，不跟着自定义标题色变色。 */
+.dsh-stabs__caption{flex:none;display:inline-flex;align-items:center;gap:6px;height:calc(1em + 8px);padding-right:4px;color:var(--dsw-alias-label-secondary);font-size:clamp(11px,calc(var(--dsh-stabs-caption-font-size,var(--dsh-content-font-size,14px)) * .82),14px);font-weight:600;letter-spacing:.04em;white-space:nowrap;user-select:none}
+.dsh-stabs[data-caption-custom="1"] .dsh-stabs__caption{color:var(--dsh-stabs-caption-color,#8b95a5)}
 .dsh-stabs__captionText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsh-stabs__caption::after{content:'';width:1px;height:1.2em;background:color-mix(in srgb,var(--dsh-stabs-caption-color,#22c55e) 60%,transparent);opacity:.9}
+.dsh-stabs__caption::after{content:'';flex:none;width:2px;height:10px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 30%,var(--dsw-alias-border-l2))}
 /* 与左侧栏对齐：标题框从菜单锚点撑到侧栏右边界，文字靠右；负 margin 抵掉 row 的 gap，
-   让首个标签的左缘正好落在侧栏那条竖线上（标题末尾的竖线也落在同一条线上）。 */
+   让首个标签的左缘正好落在侧栏那条竖线上（标题末尾的淡细线也落在同一条线上）。 */
 .dsh-stabs[data-align="sidebar"] .dsh-stabs__caption{width:var(--dsh-stabs-caption-w);justify-content:flex-end;padding-right:0;margin-right:-4px;overflow:hidden}
 .dsh-stabs__caption--empty::after{display:none}
 .dsh-stabs--chrome{position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);left:calc(var(--dsh-windows-menu-start,48px) + 108px);right:calc(var(--dsh-stabs-caption,138px) + 8px);z-index:1090;display:flex;align-items:center;pointer-events:auto}
@@ -151,6 +154,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 @media (forced-colors: active){
   .dsh-stabs__tab,.dsh-stabs__prev,.dsh-stabs__more,.dsh-stabs__history,.dsh-stabs__menu,.dsh-stabs-cfg__select,.dsh-stabs-cfg__color,.dsh-stabs-cfg__reset{border-color:CanvasText}
   .dsh-stabs__divider{background:CanvasText}
+  .dsh-stabs__caption::after{background:CanvasText}
   .dsh-stabs__tab[data-active="true"]{border-color:Highlight;box-shadow:none}
   .dsh-stabs__history[aria-expanded="true"]{border-color:Highlight}
   .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}

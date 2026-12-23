@@ -438,7 +438,7 @@ test('dayKeyOf / dayLabelOf 按本地日历日分组', () => {
 test('normalizeConfig 夹住坏值、保留默认，并校验标题选项', () => {
   eq(model.normalizeConfig(null), {
     caption: 'sessions',
-    captionColor: '#22c55e',
+    captionColor: '#8b95a5',
     fontSize: 0,
     activeColor: '#4176e6',
     visibleTabs: 6,
@@ -449,7 +449,7 @@ test('normalizeConfig 夹住坏值、保留默认，并校验标题选项', () =
   })
   eq(model.normalizeConfig({ visibleTabs: 99, doneLimit: -5, attentionFirst: 'yes' }), {
     caption: 'sessions',
-    captionColor: '#22c55e',
+    captionColor: '#8b95a5',
     fontSize: 0,
     activeColor: '#4176e6',
     visibleTabs: 12,
@@ -460,7 +460,7 @@ test('normalizeConfig 夹住坏值、保留默认，并校验标题选项', () =
   })
   eq(model.normalizeConfig({ visibleTabs: 3.7, doneLimit: 4.2, historyDays: 0, caption: '状态' }), {
     caption: 'sessions',
-    captionColor: '#22c55e',
+    captionColor: '#8b95a5',
     fontSize: 0,
     activeColor: '#4176e6',
     visibleTabs: 3,
@@ -476,20 +476,23 @@ test('normalizeConfig 夹住坏值、保留默认，并校验标题选项', () =
   assert.equal(model.normalizeConfig({ followSidebar: 'no' }).followSidebar, true)
 })
 
-test('外观配置：标题默认绿、外框默认蓝、字号默认跟随应用，坏值回落', () => {
+test('外观配置：标题默认中性色、外框默认蓝、字号默认跟随应用，坏值回落', () => {
   const defaults = model.normalizeConfig({})
-  assert.equal(defaults.captionColor, '#22c55e')
+  assert.equal(defaults.captionColor, '#8b95a5')
   assert.equal(defaults.activeColor, '#4176e6')
   assert.equal(defaults.fontSize, 0, '0 表示跟随应用，不写死字号')
 
   // 正常颜色（大写 / 三位缩写都接受并归一化）。
   assert.equal(model.normalizeConfig({ captionColor: '#FF00AA' }).captionColor, '#ff00aa')
   assert.equal(model.normalizeConfig({ captionColor: '#abc' }).captionColor, '#aabbcc')
+  // 旧版强制默认的状态绿迁移到新的中性默认；后来用户自己选的颜色保留。
+  assert.equal(model.normalizeConfig({ captionColor: '#22c55e' }).captionColor, '#8b95a5')
+  assert.equal(model.normalizeConfig({ captionColor: '#16a34a' }).captionColor, '#16a34a')
   assert.equal(model.normalizeConfig({ activeColor: '  #123456  ' }).activeColor, '#123456')
   // 非法颜色回落到各自的默认色。
-  assert.equal(model.normalizeConfig({ captionColor: 'red' }).captionColor, '#22c55e')
-  assert.equal(model.normalizeConfig({ captionColor: '#12345' }).captionColor, '#22c55e')
-  assert.equal(model.normalizeConfig({ captionColor: 42 }).captionColor, '#22c55e')
+  assert.equal(model.normalizeConfig({ captionColor: 'red' }).captionColor, '#8b95a5')
+  assert.equal(model.normalizeConfig({ captionColor: '#12345' }).captionColor, '#8b95a5')
+  assert.equal(model.normalizeConfig({ captionColor: 42 }).captionColor, '#8b95a5')
   assert.equal(model.normalizeConfig({ activeColor: '#xyzxyz' }).activeColor, '#4176e6')
   assert.equal(model.normalizeConfig({ activeColor: null }).activeColor, '#4176e6')
 

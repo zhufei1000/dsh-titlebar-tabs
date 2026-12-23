@@ -43,8 +43,10 @@
      * 切换**，状态只是附带信息；叫「会话」也跟左侧栏用同一个词，眼睛不用学第二套说法。
      */
     const CAPTION_CHOICES = Object.freeze(['sessions', 'status', 'chat', 'none'])
-    /** 标题默认颜色：状态绿（与 `--dsw-static-green-500` 相同）。 */
-    const DEFAULT_CAPTION_COLOR = '#22c55e'
+    /** 标题默认颜色：中性灰蓝；实际渲染跟随主题的 `label-secondary`。 */
+    const DEFAULT_CAPTION_COLOR = '#8b95a5'
+    /** 0.5.0 及以前的默认标题绿色；读取旧配置时迁移到新的中性默认。 */
+    const LEGACY_DEFAULT_CAPTION_COLOR = '#22c55e'
     /** 选中会话条默认外框颜色：鲸尾蓝（与 `--dsw-static-deepseek-500` 相同）。 */
     const DEFAULT_ACTIVE_COLOR = '#4176e6'
     /** 字体大小「跟随应用」的取值：0 表示不覆盖，继承宿主字号。 */

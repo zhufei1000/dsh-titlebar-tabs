@@ -23,7 +23,7 @@ newest first: the turn that started most recently sits furthest left.
 
 - **Overflow with `<` / `>`**: running, waiting, failed and unread Sessions always stay on the bar and keep
   their width; each press moves only the completed-and-read group by one Session. These are pager buttons, not an expander;
-  the arrow disappears at the first / last page. A divider in the caption colour marks that group.
+  the arrow disappears at the first / last page. A neutral short capsule marks that group; the caption uses the theme's secondary label colour.
 - **`∨`** groups the hidden Sessions: the ones outside the current page, the past N days
   (2 by default, 1–30) grouped by calendar day, and tabs closed during this launch, restorable with one click.
   Closed-tab records live only in memory: a reload or restart clears them from the closed group.
@@ -41,8 +41,8 @@ newest first: the turn that started most recently sits furthest left.
   Other tabs keep the ellipsis. With reduced motion enabled it stays still and keeps the ellipsis.
 - **Windows desktop**: the caption and the first tab align with the right edge of the left sidebar and follow
   it while the sidebar is dragged or collapsed.
-- **Settings**: caption text; caption color (state green by default); font size (follows the app by default —
-  the caption uses DSH's Font size setting, and Session tabs match the left sidebar's Session rows; pick a
+- **Settings**: caption text; caption text color (theme secondary by default); font size (follows the app by default —
+  the caption scales compactly from DSH's Font size setting, and Session tabs match the left sidebar's Session rows; pick a
   fixed 9–20 px to override both); selected tab outline color (whale-tail blue by default); tab budget
   (1–12; priority states are always kept); finished Sessions listed (0–20); days kept in `∨` (1–30); sidebar scrolling; and "needs your
   choice" ahead of running.
@@ -54,9 +54,9 @@ newest first: the turn that started most recently sits furthest left.
 Opening the plugin detail page reads public counts from `api.npmjs.org` and `api.github.com`; no Session
 content is sent, the counts are cached for 10 minutes, and failures back off for 30 seconds.
 
-## What's new in 0.5.0
+## What's new in 0.5.1
 
-- **Read divider**: a caption-coloured rule marks the first completed-and-read Session.
+- **Caption and dividers**: the caption uses the theme's secondary label colour at a compact size; its tail line and the read divider are neutral short capsules instead of state green.
 - **Read-group paging**: `<` / `>` move one Session at a time; running, waiting, failed and unread Sessions stay on the bar.
 - **Frozen widths**: priority tab widths are locked before paging, so the read group cannot stretch or squeeze them; a window resize re-measures them.
 - **Smooth paging**: read pages slide and fade by direction instead of animating their width from zero.

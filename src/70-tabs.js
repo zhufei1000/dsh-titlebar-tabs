@@ -419,7 +419,7 @@
           : undefined
         /**
          * 外观变量挂在包裹层上：标签条与弹出面板（display:contents 的子节点）都会继承。
-         *   - 开头标题颜色，默认状态绿；
+         *   - 开头标题颜色：默认跟随主题次级文字色，只有用户自定义时才用 --dsh-stabs-caption-color；
          *   - 选中会话条外框颜色，默认鲸尾蓝；
          *   - 字体大小：0 = 跟随应用（不写覆盖变量）：
          *       标题用 DSH 设置里的「字号大小」（body 上的 --dsh-content-font-size，CSS 兜底 14px）；
@@ -703,6 +703,7 @@
             className: `dsh-stabs dsh-stabs--${variant}`,
             style,
             'data-align': alignToSidebar ? 'sidebar' : undefined,
+            'data-caption-custom': config.captionColor === DEFAULT_CAPTION_COLOR ? undefined : '1',
             role: 'group',
             'aria-label': t('a11y.bar'),
             tabIndex: -1,

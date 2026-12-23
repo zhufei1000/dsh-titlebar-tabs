@@ -17,8 +17,8 @@
       "name": "dsh-titlebar-tabs",
       "title": { "en": "Titlebar Tabs", "zh": "会话标签条" },
       "description": {
-        "en": "Session tabs in the DSH titlebar: five status icons, newest-first running order, a read-group divider with pager buttons, frozen priority widths, marquee titles, history groups, and caption, font, outline and tab-budget settings.",
-        "zh": "DSH 顶部标题栏里的会话标签条：五种状态各有图标，进行中按开始时间从晚到早排，支持已读分割线与已读组分页、优先标签宽度冻结、选中标题走马灯、历史分组，以及标题颜色、字体大小、外框颜色和标签预算等设置。"
+        "en": "Session tabs in the DSH titlebar: five status icons, newest-first running order, a neutral capsule read divider with pager buttons, frozen priority widths, a quiet theme-tinted caption, marquee titles, history groups, and caption, font, outline and tab-budget settings.",
+        "zh": "DSH 顶部标题栏里的会话标签条：五种状态各有图标，进行中按开始时间从晚到早排，支持中性短胶囊已读分割线与已读组分页、优先标签宽度冻结、安静跟随主题的标题、选中标题走马灯、历史分组，以及标题文字颜色、字体大小、外框颜色和标签预算等设置。"
       },
       "icon": "https://raw.githubusercontent.com/zhufei1000/dsh-titlebar-tabs/main/assets/icon-180.png",
       "author": "zhufei1000",
@@ -32,8 +32,8 @@
       },
       "versions": [
         {
-          "version": "0.5.0",
-          "publishTimestamp": 1797939944,
+          "version": "0.5.1",
+          "publishTimestamp": 1798024022,
           "source": { "type": "npm" },
           "engines": { "dsh": ">=0.3.0-rc.1" }
         }

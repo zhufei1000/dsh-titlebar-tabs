@@ -16,12 +16,12 @@ DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面
 | 完成未读 | ![绿色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-unread.svg) **绿色鲨鱼** |
 | 已完成已读 | ![默认色鲨鱼](https://cdn.jsdelivr.net/gh/zhufei1000/dsh-titlebar-tabs@main/assets/state-read.svg) **默认色鲨鱼**（深色主题下即白色） |
 
-**English:** A compact **Session tab strip for the DeepSeek Harness titlebar**. Five status icons — a running whale tail, an amber shark while waiting for you, plus red, green and default-colour sharks for failed, unread and read Sessions — make every Session readable at a glance. Running Sessions sort newest start first. Click a tab to jump to its Session and scroll the sidebar to match; use `<` / `>` to page through overflow and `∨` for history; a caption-coloured divider marks the completed-and-read group; selected long titles scroll in a marquee; tune caption, font, outline, tab counts, history and sidebar behaviour in Settings. Live npm downloads, GitHub Stars and dshfind badges sit in the settings card. Install with `dsh plugin --profile desktop add dsh-titlebar-tabs`. [Full English README →](https://github.com/zhufei1000/dsh-titlebar-tabs/blob/main/README.en.md)
+**English:** A compact **Session tab strip for the DeepSeek Harness titlebar**. Five status icons — a running whale tail, an amber shark while waiting for you, plus red, green and default-colour sharks for failed, unread and read Sessions — make every Session readable at a glance. Running Sessions sort newest start first. Click a tab to jump to its Session and scroll the sidebar to match; use `<` / `>` to page through overflow and `∨` for history; a neutral hairline marks the completed-and-read group; selected long titles scroll in a marquee; tune caption, font, outline, tab counts, history and sidebar behaviour in Settings. Live npm downloads, GitHub Stars and dshfind badges sit in the settings card. Install with `dsh plugin --profile desktop add dsh-titlebar-tabs`. [Full English README →](https://github.com/zhufei1000/dsh-titlebar-tabs/blob/main/README.en.md)
 
 ![DSH 标题栏里的五个会话标签：不同状态的颜色标记、选中外框和溢出控件](docs/preview.svg)
 
 顺序是「等你动手 > 在跑 > 出错 > 未读 > 已读」，在跑的按这一轮开始时间从晚到早排（越晚开始越靠前）。
-已完成且已读的这一组前面有一条与标题同色的分割线。
+已完成且已读的这一组前面有一条中性的短胶囊分割线。开头的「会话」使用主题次级文字色和紧凑字号，不再用状态绿抢状态图标的风头。
 
 - **放不下时用 `<` / `>` 分页**：进行中 / 等待选择 / 出错 / 未读始终留在条上，宽度也不变；只有已完成且已读这一组
   每次移动一格；往回按 `<` 原样退回。两个箭头是滑条，不是展开器；到第一页 / 最后一页时对应按钮不出现。
@@ -37,7 +37,7 @@ DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面
 - **选中的标签**：标题显示不全时文字会持续向左滚动、循环展示（走马灯）；未选中的标签保持省略号。开了「减少动态效果」时不滚动，仍为省略号。
 - **与左侧栏对齐**（Windows 桌面版）：标题右缘与首个标签左缘都落在左侧栏的右边界上，
   拖宽 / 折叠侧栏时跟着动；侧栏太窄或收起成轨道时自动退回普通排列。
-- **设置**里可调：标题文案、标题颜色（默认状态绿）、字体大小（默认跟随应用：「会话状态」等标题跟随 DSH 设置里的字号大小，
+- **设置**里可调：标题文案、标题文字颜色（默认跟随主题次级文字色）、字体大小（默认跟随应用：开头标题随 DSH 字号自动缩放，
   会话标签与左侧栏会话行同字体；也可选固定字号统一覆盖）、
   选中会话条的外框颜色（默认鲸尾蓝）、标签条显示数量（1–12；优先状态始终保留）、已完成收录几个（0–20）、`∨` 回看几天、
   是否自动滚侧栏、是否让「等待选择」排在进行中之前。
@@ -48,9 +48,9 @@ DeepSeek Harness 顶部会话标签条。开头一个「会话」标题，后面
 打开插件详情页时会读取 `api.npmjs.org` 与 `api.github.com` 的公开计数，不发送会话内容；计数会缓存 10 分钟，
 请求失败后 30 秒内不重试。
 
-## 0.5.0 新增
+## 最近更新（0.5.1）
 
-- **已读分割线**：第一条「已完成且已读」会话前面有一条与标题同色的竖线。
+- **标题与分割线**：开头标题改用主题次级文字色和紧凑字号；标题提示线与已读分割线都是中性的短胶囊，不再使用状态绿。
 - **已读组分页**：`<` / `>` 每次只移动一格；进行中 / 等待选择 / 出错 / 未读始终留在条上，翻页不会把它们藏掉。
 - **宽度冻结**：优先标签在第一次翻页前锁定宽度，之后不会被已读组撑宽或压窄；只有窗口缩放才重新适配。
 - **平滑翻页**：已读页按方向滑入 / 淡入，不再用从 0 宽度撑开的布局动画。
