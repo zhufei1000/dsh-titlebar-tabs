@@ -7,7 +7,7 @@
      * @returns {Function} 组件。
      */
     function createTabsBar(deps, variant) {
-      const { store, configStore, langStore, closeTab, restoreTab, openSession } = deps
+      const { store, configStore, langStore, closeTab, restoreTab, openSession, togglePin } = deps
 
       /**
        * 面板定位：贴到当前打开它的那个按钮下方，并**朝右展开**（“慢慢往右显示”）；
@@ -311,9 +311,9 @@
         const rows = snapshot?.rows ?? []
         const all = rows
         const limit = Math.max(1, config.visibleTabs)
-        // 进行中 / 等待选择 / 出错 / 未读永远留在条上；分页只翻“已完成且已读”这一组。
-        const priorityRows = all.filter((row) => row.state !== STATE_READ)
-        const readRows = all.filter((row) => row.state === STATE_READ)
+        // 进行中 / 等待选择 / 出错 / 未读 / 已置顶永远留在条上；分页只翻“已完成且已读且未置顶”这一组。
+        const priorityRows = all.filter((row) => row.state !== STATE_READ || row.pinned === true)
+        const readRows = all.filter((row) => row.state === STATE_READ && row.pinned !== true)
         const readLimit = Math.max(1, limit - priorityRows.length)
         const page = pageRows(readRows, pageStart, readLimit)
         const visible = [...priorityRows, ...page.visible]
@@ -541,9 +541,20 @@
         }, h(ChevronLeftIcon))
         const tabNodes = []
         let readDividerShown = false
+        let pinnedDividerShown = false
         let prevRendered = false
         visible.forEach((row, index) => {
-          if (!readDividerShown && row.state === STATE_READ) {
+          const isReadRow = row.state === STATE_READ && row.pinned !== true
+          const isPinned = row.pinned === true
+          if (!pinnedDividerShown && isPinned && row.state === STATE_READ) {
+            pinnedDividerShown = true
+            tabNodes.push(h('span', {
+              key: 'pinned-divider',
+              className: 'dsh-stabs__pinnedDivider',
+              'aria-hidden': 'true',
+            }, h('span', { className: 'dsh-stabs__pinnedDividerLine' }), h(PinnedGroupIcon)))
+          }
+          if (!readDividerShown && isReadRow) {
             readDividerShown = true
             tabNodes.push(h('span', {
               key: 'read-divider',
@@ -560,19 +571,20 @@
           const marqueeCycle = marquee.width + 40
           const marqueeDuration = Math.max(4200, Math.min(18000, Math.round((marqueeCycle / 70) * 1000)))
           tabNodes.push(h('div', {
-          key: row.state === STATE_READ ? `${row.id}:${page.start}` : row.id,
+          key: isReadRow ? `${row.id}:${page.start}` : row.id,
           className: 'dsh-stabs__tab',
           'data-state': row.state,
-          'data-read': row.state === STATE_READ ? '1' : undefined,
-          'data-priority': row.state === STATE_READ ? undefined : '1',
+          'data-read': isReadRow ? '1' : undefined,
+          'data-priority': isReadRow ? undefined : '1',
+          'data-pinned': isPinned ? '1' : undefined,
           'data-active': isActive ? 'true' : undefined,
           ref: (node) => {
-            if (row.state === STATE_READ) return
+            if (isReadRow) return
             if (node) tabElsRef.current.set(row.id, node)
             else tabElsRef.current.delete(row.id)
           },
           style: (() => {
-            const frozenWidth = row.state === STATE_READ ? undefined : priorityWidths[row.id]
+            const frozenWidth = isReadRow ? undefined : priorityWidths[row.id]
             const style = frozenWidth === undefined ? {} : {
               flex: `0 0 ${frozenWidth}px`,
               width: `${frozenWidth}px`,
@@ -614,6 +626,24 @@
         }, h('span', { className: 'dsh-stabs__labelText' },
           row.title,
           marqueeOn ? h('span', { className: 'dsh-stabs__labelGhost', 'aria-hidden': 'true' }, row.title) : null))),
+        isPinned ? h('span', {
+          className: 'dsh-stabs__pinnedMark',
+          'aria-hidden': 'true',
+        }, h(PinIcon, { filled: true })) : null,
+        h('button', {
+          type: 'button',
+          className: 'dsh-stabs__pinToggle',
+          'data-pinned': isPinned ? '1' : undefined,
+          title: isPinned ? t('tab.unpinTitle') : t('tab.pinTitle'),
+          'aria-label': isPinned
+            ? t('tab.unpinAria', { title: row.title })
+            : t('tab.pinAria', { title: row.title }),
+          'aria-pressed': isPinned ? 'true' : 'false',
+          onClick: (event) => {
+            event.stopPropagation()
+            if (typeof togglePin === 'function') togglePin(row.id)
+          },
+        }, h(PinIcon, { filled: isPinned })),
         h('button', {
           type: 'button',
           className: 'dsh-stabs__close',

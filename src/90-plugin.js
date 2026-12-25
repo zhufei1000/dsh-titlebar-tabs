@@ -19,15 +19,16 @@
         /** 启动期的分阶段错误：不需要控制台也能从 `__DSH_SESSION_TABS__.errors()` 读到。 */
         const errors = []
         /** 启动早期就挂上的诊断壳：真正的 store 稍后填进来，这样「半路炸掉」也能查。 */
-        const state = { rowsStore: null, configStore: null, closedStore: null }
+        const state = { rowsStore: null, configStore: null, closedStore: null, pinnedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.5.2',
+            version: '0.6.0',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
             config: () => state.configStore?.getSnapshot(),
             closed: () => state.closedStore?.getSnapshot(),
+            pinned: () => state.pinnedStore?.getSnapshot(),
           }
         } catch {
           /* 忽略 */
@@ -68,11 +69,13 @@
            * 刷新或重启后清空，那些会话按正常规则重新出现，不再列进「已关闭的会话」。
            */
           const closedStore = createStore({})
+          const pinnedStore = createStore(normalizePinned(readJson(PINNED_KEY, [])))
           const langStore = createStore(currentLanguage(ctx))
           const rowsStore = createStore(EMPTY_SNAPSHOT)
           state.rowsStore = rowsStore
           state.configStore = configStore
           state.closedStore = closedStore
+          state.pinnedStore = pinnedStore
           /** 本轮运行开始时间（内存态，不落盘：重启后按 updatedAt 重建即可）。 */
           const runStartedAt = new Map()
           /**
@@ -140,6 +143,7 @@
               const statuses = sessionStatusOf()?.getSnapshot?.() ?? new Map()
               const config = configStore.getSnapshot()
               const closedAt = closedStore.getSnapshot()
+              const pinnedIds = new Set(pinnedStore.getSnapshot())
               const workspaceSnapshotValue = workspaceSnapshot()
               // 归档 id 转成 Set：否则每个会话都要对归档数组做一次 includes，O(会话数 × 归档数)。
               const archivedIds = Array.isArray(workspaceSnapshotValue?.archivedSessionIds)
@@ -159,6 +163,7 @@
                 closedAt,
                 runStartedAt,
                 archivedIds,
+                pinnedIds,
                 config,
               })
               const { visible, overflow } = splitRows(derived.rows, config.visibleTabs)
@@ -306,6 +311,19 @@
             recomputeNow()
           }
 
+          /** 切换置顶：写 localStorage 并立即重排；会话本身不动。 */
+          const togglePin = (sessionId) => {
+            if (typeof sessionId !== 'string' || sessionId === '') return
+            const current = pinnedStore.getSnapshot()
+            const next = current.includes(sessionId)
+              ? current.filter((id) => id !== sessionId)
+              : [...current, sessionId]
+            const normalized = normalizePinned(next)
+            pinnedStore.set(normalized)
+            writeJson(PINNED_KEY, normalized)
+            recomputeNow()
+          }
+
           /** 写配置：归一化 → 落盘 → 重算（唯一入口，避免「改了配置界面不动」）。 */
           const setConfig = (patch) => {
             const next = normalizeConfig({ ...configStore.getSnapshot(), ...(patch ?? {}) })
@@ -322,6 +340,7 @@
             openSession,
             closeTab,
             restoreTab,
+            togglePin,
             setConfig,
           }
 
@@ -361,8 +380,13 @@
               add(pendingOf())
               add(sessionStatusOf())
               const onStorage = (event) => {
-                if (event.key !== CONFIG_KEY && event.key !== null) return
-                configStore.set(normalizeConfig(readJson(CONFIG_KEY, null)))
+                if (event.key !== CONFIG_KEY && event.key !== PINNED_KEY && event.key !== null) return
+                if (event.key === CONFIG_KEY || event.key === null) {
+                  configStore.set(normalizeConfig(readJson(CONFIG_KEY, null)))
+                }
+                if (event.key === PINNED_KEY || event.key === null) {
+                  pinnedStore.set(normalizePinned(readJson(PINNED_KEY, [])))
+                }
                 recomputeNow()
               }
               try {
@@ -409,18 +433,20 @@
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.5.2',
+              version: '0.6.0',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
               history: () => rowsStore.getSnapshot().history ?? [],
               config: () => configStore.getSnapshot(),
               closed: () => closedStore.getSnapshot(),
+              pinned: () => pinnedStore.getSnapshot(),
               recompute: recomputeNow,
               reveal: (sessionId) => revealSessionInSidebar(sessionId),
               revealLog: () => revealLog.slice(-40),
               closeTab,
               restoreTab,
+              togglePin,
               openSession,
               setConfig,
             }
@@ -443,6 +469,7 @@
         compareRows,
         normalizeConfig,
         normalizeClosed,
+        normalizePinned,
         trackRunStarts,
         updateUnreadEdges,
         isMarked,

@@ -97,6 +97,14 @@ const ROWS = [
   session('s-old', '上个月的旧对话', { updatedAt: NOW - 20 * DAY }),
 ]
 
+// 只有已读会话的场景：验证没有进行中 / 未读等优先标签时，置顶分组的分割线图标仍然显示。
+if (scene === 'pin-only') {
+  ROWS.splice(0, ROWS.length,
+    session('s-read-1', '读 StateDot 的转圈配方', { updatedAt: NOW - 6 * HOUR }),
+    session('s-read-2', '量一下菜单宽度，别和标签撞上', { updatedAt: NOW - 25 * HOUR }),
+  )
+}
+
 // 走马灯场景：最近开始的「超长标题」是当前会话；再加一个「短标题」进行中会话，用来验证切换选中后动画即刻停掉。
 if (scene === 'marquee' || scene === 'marquee-interact') {
   for (const row of ROWS) {
@@ -1032,6 +1040,99 @@ async function boot() {
     await tick(300)
     window.harness.pageNext()
     await tick(700)
+  }
+
+  if (scene === 'pin') {
+    const result = { scene, steps: [] }
+    try {
+      await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
+      await tick(240)
+      const bar = () => document.querySelector('.dsh-stabs--chrome')
+      const readTab = () => [...bar().querySelectorAll('.dsh-stabs__tab')]
+        .find((node) => node.textContent.includes('读 StateDot'))
+      const snapshot = () => ({
+        order: [...bar().querySelectorAll('.dsh-stabs__tab')]
+          .map((node) => (node.getAttribute('title') ?? '').split('\n')[0]),
+        pinned: readTab()?.getAttribute('data-pinned') ?? null,
+        mark: readTab()?.querySelector('.dsh-stabs__pinnedMark') !== null
+          && readTab()?.querySelector('.dsh-stabs__pinnedMark') !== undefined,
+        pinDividers: bar().querySelectorAll('.dsh-stabs__pinnedDivider').length,
+        readDividers: bar().querySelectorAll('.dsh-stabs__divider').length,
+        stored: window.localStorage.getItem('dsh-titlebar-tabs:pinned'),
+      })
+      result.steps.push({ step: 'initial', ...snapshot() })
+      readTab().querySelector('.dsh-stabs__pinToggle').click()
+      await tick(350)
+      result.steps.push({ step: 'pinned', ...snapshot() })
+      readTab().querySelector('.dsh-stabs__pinToggle').click()
+      await tick(350)
+      result.steps.push({ step: 'unpinned', ...snapshot() })
+      const initial = result.steps.find((step) => step.step === 'initial')
+      const pinned = result.steps.find((step) => step.step === 'pinned')
+      const unpinned = result.steps.find((step) => step.step === 'unpinned')
+      result.ok = initial !== undefined && pinned !== undefined && unpinned !== undefined
+        && initial.pinned === null
+        && pinned.pinned === '1'
+        && pinned.mark === true
+        && pinned.pinDividers === 1
+        && pinned.readDividers === 1
+        && pinned.stored === '["s-read-1"]'
+        && pinned.order.indexOf('读 StateDot 的转圈配方') > pinned.order.indexOf('确认 titlebar 高度是 40px')
+        && pinned.order.indexOf('读 StateDot 的转圈配方') < pinned.order.indexOf('量一下菜单宽度，别和标签撞上')
+        && unpinned.pinned === null
+        && unpinned.pinDividers === 0
+        && unpinned.stored === '[]'
+    } catch (error) {
+      result.error = String(error?.stack ?? error)
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'pin-result'
+    pre.textContent = JSON.stringify(result, null, 2)
+    document.body.append(pre)
+    try {
+      await fetch('/report', { method: 'POST', body: JSON.stringify(result, null, 2) })
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  if (scene === 'pin-only') {
+    const result = { scene, steps: [] }
+    try {
+      await waitFor('.dsh-stabs--chrome .dsh-stabs__tab')
+      await tick(240)
+      const bar = () => document.querySelector('.dsh-stabs--chrome')
+      const readTab = () => [...bar().querySelectorAll('.dsh-stabs__tab')]
+        .find((node) => node.textContent.includes('读 StateDot'))
+      const snapshot = () => ({
+        pinDividers: bar().querySelectorAll('.dsh-stabs__pinnedDivider').length,
+        pinned: readTab()?.getAttribute('data-pinned') ?? null,
+        order: [...bar().querySelectorAll('.dsh-stabs__tab')]
+          .map((node) => (node.getAttribute('title') ?? '').split('\n')[0]),
+      })
+      result.steps.push({ step: 'initial', ...snapshot() })
+      readTab().querySelector('.dsh-stabs__pinToggle').click()
+      await tick(350)
+      result.steps.push({ step: 'pinned', ...snapshot() })
+      const initial = result.steps.find((step) => step.step === 'initial')
+      const pinned = result.steps.find((step) => step.step === 'pinned')
+      result.ok = initial !== undefined && pinned !== undefined
+        && initial.pinDividers === 0
+        && pinned.pinDividers === 1
+        && pinned.pinned === '1'
+        && pinned.order[0] === '读 StateDot 的转圈配方'
+    } catch (error) {
+      result.error = String(error?.stack ?? error)
+    }
+    const pre = document.createElement('pre')
+    pre.id = 'pin-only-result'
+    pre.textContent = JSON.stringify(result, null, 2)
+    document.body.append(pre)
+    try {
+      await fetch('/report', { method: 'POST', body: JSON.stringify(result, null, 2) })
+    } catch {
+      /* 忽略 */
+    }
   }
 
   if (scene === 'late') {

@@ -127,6 +127,17 @@
     }
 
     /**
+     * 判断会话是否置顶（Set / Map / 普通对象 / 数组都认）。
+     * @param {unknown} pinned 置顶集合。
+     * @param {string} id 会话 id。
+     * @returns {boolean} 是否置顶。
+     */
+    function isPinned(pinned, id) {
+      if (Array.isArray(pinned)) return pinned.includes(id)
+      return isMarked(pinned, id)
+    }
+
+    /**
      * 归一化配置：任何坏值都回落到默认值，渲染层不必重复校验。
      * @param {unknown} value 读到的原始 JSON。
      * @returns {{schemaVersion: number, caption: string, captionColor: string, fontSize: number, activeColor: string, visibleTabs: number, doneLimit: number, historyDays: number, followSidebar: boolean, attentionFirst: boolean}} 归一化配置。
@@ -230,12 +241,33 @@
     }
 
     /**
+     * 归一化置顶会话列表：只保留非空字符串、去重，并保留最近 PINNED_LIMIT 条。
+     * @param {unknown} value 读到的原始 JSON。
+     * @returns {string[]} 归一化后的置顶 id 列表。
+     */
+    function normalizePinned(value) {
+      if (!Array.isArray(value)) return []
+      const seen = new Set()
+      const ids = []
+      for (const raw of value) {
+        if (typeof raw !== 'string') continue
+        const id = raw.trim()
+        if (id === '' || seen.has(id)) continue
+        seen.add(id)
+        ids.push(id)
+      }
+      return ids.slice(Math.max(0, ids.length - PINNED_LIMIT))
+    }
+
+    /**
      * 排序比较函数。
      *
      * 顺序（默认 `attentionFirst === false`）：
      *   1. 进行中：按 `startedAt` **降序**——越晚开始的那一轮越靠前（最近开始的在最左）；
      *   2. 等待选择：按最近活动倒序（刚弹出提示的更靠前）；
      *   3. 已完成：按最近活动倒序。
+     *   已置顶的已完成已读会话单独排在未读之后、普通已读之前；
+     *   进行中 / 等待选择 / 出错 / 未读即使置顶也保持各自的状态优先级。
      *
      * `attentionFirst === true` 时把 1、2 两组对调。同组内用 id 兜底，保证顺序稳定
      * （不会因为对象键顺序抖动而让 React key 乱跳）。
@@ -245,7 +277,10 @@
      * @returns {number} 比较结果。
      */
     function compareRows(left, right, attentionFirst) {
-      const groupDelta = groupOf(left.state, attentionFirst) - groupOf(right.state, attentionFirst)
+      // 3.5 是「置顶的已读」组：排在未读（3）之后、普通已读（4）之前。
+      const leftGroup = left.state === STATE_READ && left.pinned === true ? 3.5 : groupOf(left.state, attentionFirst)
+      const rightGroup = right.state === STATE_READ && right.pinned === true ? 3.5 : groupOf(right.state, attentionFirst)
+      const groupDelta = leftGroup - rightGroup
       if (groupDelta !== 0) return groupDelta
       if (left.state === STATE_RUNNING && right.state === STATE_RUNNING) {
         // 越晚开始越靠前：最近开始跑的会话排在最左边。
@@ -266,6 +301,7 @@
      * @param {Record<string, number>} [input.closedAt] 已关闭标签表。
      * @param {Map<string, number>} [input.runStartedAt] 本轮运行首次被观测到的时间。
      * @param {unknown} [input.archivedIds] 已归档会话集合。
+     * @param {unknown} [input.pinnedIds] 已置顶会话集合。
      * @param {object} [input.config] 归一化配置。
      * @returns {{rows: object[], closedRows: object[]}} 顶栏行与被关闭的行。
      */
@@ -277,6 +313,7 @@
       closedAt,
       runStartedAt,
       archivedIds,
+      pinnedIds,
       config,
       localUnread,
     } = {}) {
@@ -322,6 +359,7 @@
           workspace: workspaceTitle(row),
           state,
           pendingKind: typeof pendingValue?.kind === 'string' ? pendingValue.kind : null,
+          pinned: isPinned(pinnedIds, id),
           startedAt,
           updatedAt,
         }
@@ -346,6 +384,11 @@
       let doneSeen = 0
       const capped = []
       for (const row of rows) {
+        // 置顶会话永远保留，不占 doneLimit 名额，也不被「已完成」上限截掉。
+        if (row.pinned === true) {
+          capped.push(row)
+          continue
+        }
         if (row.state !== STATE_UNREAD && row.state !== STATE_READ && row.state !== STATE_FAILED) {
           capped.push(row)
           continue

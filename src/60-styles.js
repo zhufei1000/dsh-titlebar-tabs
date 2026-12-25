@@ -2,7 +2,7 @@
 
     /** 组件的样式表；作为 React 元素渲染，卸载时随之消失。 */
     const STYLE_TEXT = `
-.dsh-stabs{--dsh-stabs-caption:138px;box-sizing:border-box;color:var(--dsw-alias-label-primary);font:inherit;line-height:1;-webkit-app-region:no-drag}
+.dsh-stabs{--dsh-stabs-caption:138px;--dsh-stabs-divider-color:color-mix(in srgb,var(--dsw-alias-label-secondary) 42%,var(--dsw-alias-border-l2));box-sizing:border-box;color:var(--dsw-alias-label-primary);font:inherit;line-height:1;-webkit-app-region:no-drag}
 /* 包裹层：只用来判断「点在标签条/面板里还是外面」，不参与布局。 */
 .dsh-stabs__root{display:contents}
 .dsh-stabs *{box-sizing:border-box}
@@ -12,7 +12,7 @@
 .dsh-stabs__tabs{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden}
 /* 已完成且已读的分组边界：中性短胶囊，比 1px hairline 更容易看见，又不用状态色抢图标。
    颜色由 label-secondary 与 border-l2 混合，深浅主题都保持柔和但清晰的对比。 */
-.dsh-stabs__divider{flex:none;align-self:center;width:2px;height:14px;margin:0 3px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 42%,var(--dsw-alias-border-l2))}
+.dsh-stabs__divider{flex:none;align-self:center;width:2px;height:14px;margin:0 3px;border-radius:999px;background:var(--dsh-stabs-divider-color)}
 /* 开头的标题：默认跟随主题的次级文字色（不再默认状态绿），保持轻量的分组标签感。
    字号从 DSH 的「字号大小」自动缩放到紧凑区间（11–14px），比会话标签小半档；固定字号时同样缩放。
    后面只留一条很淡的中性短线作为侧栏边界提示，不跟着自定义标题色变色。 */
@@ -34,6 +34,18 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 /* 可聚焦的是内层按钮；外层只负责标签的胶囊外形、状态边框和关闭按钮。 */
 .dsh-stabs__tabMain{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;height:100%;padding:0 2px 0 8px;border:0;background:transparent;color:inherit;font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;text-align:left;cursor:pointer}
 .dsh-stabs__tabMain:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:-2px;border-radius:6px}
+/* 置顶：悬停/键盘聚焦时状态图标让位给图钉按钮；已置顶标签在静止时保留一个小图钉。 */
+.dsh-stabs__pinToggle{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:2;display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;min-width:16px;min-height:16px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsh-stabs-divider-color);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s ease,background .12s ease,color .12s ease}
+.dsh-stabs__tab:hover .dsh-stabs__pinToggle,.dsh-stabs__tab:focus-within .dsh-stabs__pinToggle{opacity:1;visibility:visible;pointer-events:auto}
+.dsh-stabs__pinToggle:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
+.dsh-stabs__pinToggle .dsh-stabs__glyph{width:.9em;height:.9em}
+.dsh-stabs__tab:hover .dsh-stabs__tabMain > .dsh-stabs__tailWag,.dsh-stabs__tab:hover .dsh-stabs__tabMain > .dsh-stabs__fish,.dsh-stabs__tab:hover .dsh-stabs__tabMain > .dsh-stabs__dot,.dsh-stabs__tab:focus-within .dsh-stabs__tabMain > .dsh-stabs__tailWag,.dsh-stabs__tab:focus-within .dsh-stabs__tabMain > .dsh-stabs__fish,.dsh-stabs__tab:focus-within .dsh-stabs__tabMain > .dsh-stabs__dot{visibility:hidden;opacity:0}
+.dsh-stabs__pinnedMark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;color:var(--dsh-stabs-divider-color);opacity:.9;transition:opacity .12s ease}
+.dsh-stabs__pinnedMark .dsh-stabs__glyph{width:.8em;height:.8em}
+.dsh-stabs__tab:hover .dsh-stabs__pinnedMark,.dsh-stabs__tab:focus-within .dsh-stabs__pinnedMark{opacity:0;visibility:hidden}
+.dsh-stabs__pinnedDivider{flex:none;display:inline-flex;align-items:center;gap:3px;align-self:center;margin:0 1px 0 2px;color:var(--dsh-stabs-divider-color)}
+.dsh-stabs__pinnedDivider .dsh-stabs__glyph{width:16px;height:16px;opacity:1}
+.dsh-stabs__pinnedDividerLine{width:2px;height:16px;border-radius:999px;background:var(--dsh-stabs-divider-color)}
 .dsh-stabs--chrome .dsh-stabs__tab{height:calc(1em + 10px);--dsh-stabs-tab-max:190px}
 /* 已读页只做轻微滑入 + 淡入，不改变宽度，避免分页时整条布局抖动。 */
 .dsh-stabs__tabs[data-page-dir="next"] .dsh-stabs__tab[data-read="1"]{animation:dsh-stabs-tab-in-next .26s cubic-bezier(.22,.8,.3,1) both}
@@ -59,7 +71,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__close::after{content:'';position:absolute;inset:-4px;border-radius:8px}
 .dsh-stabs__tab:hover .dsh-stabs__close,.dsh-stabs__tab:focus-within .dsh-stabs__close{opacity:.9}
 .dsh-stabs__close:hover{opacity:1;background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);color:var(--dsw-alias-label-primary)}
-.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:1px}
+.dsh-stabs__close:focus-visible,.dsh-stabs__pinToggle:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:1px}
 .dsh-stabs__prev,.dsh-stabs__more{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:calc(1em + 10px);min-width:22px;padding:0 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease}
 .dsh-stabs__prev:hover,.dsh-stabs__more:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 /* ∨：过去的会话。比 > 更安静，常驻。 */
@@ -159,10 +171,12 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 @media (forced-colors: active){
   .dsh-stabs__tab,.dsh-stabs__prev,.dsh-stabs__more,.dsh-stabs__history,.dsh-stabs__menu,.dsh-stabs-cfg__select,.dsh-stabs-cfg__color,.dsh-stabs-cfg__reset{border-color:CanvasText}
   .dsh-stabs__divider{background:CanvasText}
+  .dsh-stabs__pinnedDividerLine{background:CanvasText}
+  .dsh-stabs__pinToggle,.dsh-stabs__pinnedMark,.dsh-stabs__pinnedDivider{color:CanvasText}
   .dsh-stabs__caption::after{background:CanvasText}
   .dsh-stabs__tab[data-active="true"]{border-color:Highlight;box-shadow:none}
   .dsh-stabs__history[aria-expanded="true"]{border-color:Highlight}
-  .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}
+  .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__pinToggle:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}
 }
 `
 

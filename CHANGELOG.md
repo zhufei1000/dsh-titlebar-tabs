@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 — 2026-12-25
+
+- **置顶会话**：悬停标签时状态图标变为图钉按钮，点击即可置顶 / 取消置顶；已置顶的已读会话排在未读之后、普通已读之前，分割线在前、较大的空心图钉在后，标签内保留小实心图钉；图钉与分割线共用中性分割线颜色并跟随 DSH 主题，不受已完成上限与已读分页影响；置顶状态保存在 `localStorage` 并跨窗口同步。
+- 修复没有进行中 / 未读等优先标签时，置顶分组的分割线图标不显示的问题。
+
+### English
+
+- **Pinned Sessions**: hovering a tab turns its status icon into a pin button; click to pin or unpin without opening the Session. Pinned read Sessions sit after unread and before ordinary read Sessions, with the divider line first and a larger outlined pin after it, while the tab keeps a small filled pin. Pins and dividers share the neutral divider colour and follow the DSH theme; pinned Sessions are exempt from the finished limit and read paging. Pin state is stored in `localStorage` and synced across windows.
+- Fix the pinned-group divider icon disappearing when there are no running, unread or other priority tabs.
+
 ## 0.5.2 — 2026-12-23
 
 ### 中文

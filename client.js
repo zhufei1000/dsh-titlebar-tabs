@@ -94,6 +94,10 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-titlebar-tabs'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
+    /** 置顶会话 id 列表的存储键（与配置分开，避免把动态会话 id 混进 schema 配置）。 */
+    const PINNED_KEY = 'dsh-titlebar-tabs:pinned'
+    /** 置顶列表上限，防止长期使用后 localStorage 无限增长。 */
+    const PINNED_LIMIT = 100
     /**
      * 配置结构版本：0（无字段）= 0.5.0/0.5.1 的未版本化配置；
      * 1 起允许区分「旧版默认绿」与「用户在当前版本主动选择绿色」。
@@ -204,6 +208,12 @@ window.__ModuleLoader__.load({
         'menu.restoreTitle': '把这个会话放回顶部标签条',
         'tab.close': '关闭这个标签',
         'tab.closeTitle': '从顶部栏移除（会话本身不受影响）',
+        'tab.pin': '置顶',
+        'tab.unpin': '取消置顶',
+        'tab.pinTitle': '置顶这个会话',
+        'tab.unpinTitle': '取消置顶这个会话',
+        'tab.pinAria': '置顶「{title}」',
+        'tab.unpinAria': '取消置顶「{title}」',
         'cfg.title': '会话标签条',
         'cfg.about': '插件信息',
         'cfg.aboutHint': '欢迎提交 Issue / PR',
@@ -275,6 +285,12 @@ window.__ModuleLoader__.load({
         'menu.restoreTitle': 'Put this Session back on the bar',
         'tab.close': 'Close this tab',
         'tab.closeTitle': 'Remove from the bar (the Session itself is untouched)',
+        'tab.pin': 'Pin',
+        'tab.unpin': 'Unpin',
+        'tab.pinTitle': 'Pin this Session',
+        'tab.unpinTitle': 'Unpin this Session',
+        'tab.pinAria': 'Pin “{title}”',
+        'tab.unpinAria': 'Unpin “{title}”',
         'cfg.title': 'Session tabs',
         'cfg.about': 'Plugin info',
         'cfg.aboutHint': 'Issues and PRs welcome',
@@ -460,6 +476,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 判断会话是否置顶（Set / Map / 普通对象 / 数组都认）。
+     * @param {unknown} pinned 置顶集合。
+     * @param {string} id 会话 id。
+     * @returns {boolean} 是否置顶。
+     */
+    function isPinned(pinned, id) {
+      if (Array.isArray(pinned)) return pinned.includes(id)
+      return isMarked(pinned, id)
+    }
+
+    /**
      * 归一化配置：任何坏值都回落到默认值，渲染层不必重复校验。
      * @param {unknown} value 读到的原始 JSON。
      * @returns {{schemaVersion: number, caption: string, captionColor: string, fontSize: number, activeColor: string, visibleTabs: number, doneLimit: number, historyDays: number, followSidebar: boolean, attentionFirst: boolean}} 归一化配置。
@@ -563,12 +590,33 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 归一化置顶会话列表：只保留非空字符串、去重，并保留最近 PINNED_LIMIT 条。
+     * @param {unknown} value 读到的原始 JSON。
+     * @returns {string[]} 归一化后的置顶 id 列表。
+     */
+    function normalizePinned(value) {
+      if (!Array.isArray(value)) return []
+      const seen = new Set()
+      const ids = []
+      for (const raw of value) {
+        if (typeof raw !== 'string') continue
+        const id = raw.trim()
+        if (id === '' || seen.has(id)) continue
+        seen.add(id)
+        ids.push(id)
+      }
+      return ids.slice(Math.max(0, ids.length - PINNED_LIMIT))
+    }
+
+    /**
      * 排序比较函数。
      *
      * 顺序（默认 `attentionFirst === false`）：
      *   1. 进行中：按 `startedAt` **降序**——越晚开始的那一轮越靠前（最近开始的在最左）；
      *   2. 等待选择：按最近活动倒序（刚弹出提示的更靠前）；
      *   3. 已完成：按最近活动倒序。
+     *   已置顶的已完成已读会话单独排在未读之后、普通已读之前；
+     *   进行中 / 等待选择 / 出错 / 未读即使置顶也保持各自的状态优先级。
      *
      * `attentionFirst === true` 时把 1、2 两组对调。同组内用 id 兜底，保证顺序稳定
      * （不会因为对象键顺序抖动而让 React key 乱跳）。
@@ -578,7 +626,10 @@ window.__ModuleLoader__.load({
      * @returns {number} 比较结果。
      */
     function compareRows(left, right, attentionFirst) {
-      const groupDelta = groupOf(left.state, attentionFirst) - groupOf(right.state, attentionFirst)
+      // 3.5 是「置顶的已读」组：排在未读（3）之后、普通已读（4）之前。
+      const leftGroup = left.state === STATE_READ && left.pinned === true ? 3.5 : groupOf(left.state, attentionFirst)
+      const rightGroup = right.state === STATE_READ && right.pinned === true ? 3.5 : groupOf(right.state, attentionFirst)
+      const groupDelta = leftGroup - rightGroup
       if (groupDelta !== 0) return groupDelta
       if (left.state === STATE_RUNNING && right.state === STATE_RUNNING) {
         // 越晚开始越靠前：最近开始跑的会话排在最左边。
@@ -599,6 +650,7 @@ window.__ModuleLoader__.load({
      * @param {Record<string, number>} [input.closedAt] 已关闭标签表。
      * @param {Map<string, number>} [input.runStartedAt] 本轮运行首次被观测到的时间。
      * @param {unknown} [input.archivedIds] 已归档会话集合。
+     * @param {unknown} [input.pinnedIds] 已置顶会话集合。
      * @param {object} [input.config] 归一化配置。
      * @returns {{rows: object[], closedRows: object[]}} 顶栏行与被关闭的行。
      */
@@ -610,6 +662,7 @@ window.__ModuleLoader__.load({
       closedAt,
       runStartedAt,
       archivedIds,
+      pinnedIds,
       config,
       localUnread,
     } = {}) {
@@ -655,6 +708,7 @@ window.__ModuleLoader__.load({
           workspace: workspaceTitle(row),
           state,
           pendingKind: typeof pendingValue?.kind === 'string' ? pendingValue.kind : null,
+          pinned: isPinned(pinnedIds, id),
           startedAt,
           updatedAt,
         }
@@ -679,6 +733,11 @@ window.__ModuleLoader__.load({
       let doneSeen = 0
       const capped = []
       for (const row of rows) {
+        // 置顶会话永远保留，不占 doneLimit 名额，也不被「已完成」上限截掉。
+        if (row.pinned === true) {
+          capped.push(row)
+          continue
+        }
         if (row.state !== STATE_UNREAD && row.state !== STATE_READ && row.state !== STATE_FAILED) {
           capped.push(row)
           continue
@@ -1241,6 +1300,47 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 竖直的圆头图钉，采用 Material Symbols Rounded 的 keep 造型：
+     * 圆角头部、收腰、展开的底座和向下的针尖，比斜向图钉更安静，也更适合 DSH 的线性图标风格。
+     */
+    const PIN_OUTLINE_PATH = 'M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v223q0 8-3 15.5T508-68l-14 14q-6 6-14 6t-14-6l-14-14q-6-6-9-13.5T440-97v-223H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z'
+    const PIN_FILLED_PATH = 'M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v223q0 8-3 15.5T508-68l-14 14q-6 6-14 6t-14-6l-14-14q-6-6-9-13.5T440-97v-223H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z'
+
+    /**
+     * 标签内的置顶图钉：未置顶是空心，已置顶是实心；悬停时替换状态图标，已置顶标签上也会常驻一个小图钉。
+     * @param {{filled?: boolean}} props 是否已置顶。
+     * @returns {object} 元素。
+     */
+    function PinIcon({ filled = false } = {}) {
+      const props = {
+        className: 'dsh-stabs__glyph dsh-stabs__pinGlyph',
+        viewBox: '0 -960 960 960',
+        width: 12,
+        height: 12,
+        fill: 'currentColor',
+        'aria-hidden': 'true',
+      }
+      return h('svg', props, h('path', { d: filled ? PIN_FILLED_PATH : PIN_OUTLINE_PATH }))
+    }
+
+    /**
+     * 置顶分组的分割线图标：比标签内图钉更大，使用空心轮廓，
+     * 与标签内的小实心图钉区分；颜色继承分割线的中性色。
+     * @returns {object} 元素。
+     */
+    function PinnedGroupIcon() {
+      return h('svg', {
+        className: 'dsh-stabs__glyph dsh-stabs__pinnedGroupGlyph',
+        viewBox: '0 -960 960 960',
+        width: 16,
+        height: 16,
+        fill: 'currentColor',
+        'aria-hidden': 'true',
+      },
+      h('path', { d: PIN_OUTLINE_PATH }))
+    }
+
+    /**
      * 按状态选图标：进行中转圈、等待选择黄鲨鱼、已完成未读绿鲨鱼、已完成已读默认色鲨鱼，出错红鲨鱼。
      * @param {{state: string, size?: number}} props 状态与尺寸。
      * @returns {object} 元素。
@@ -1258,7 +1358,7 @@ window.__ModuleLoader__.load({
 
     /** 组件的样式表；作为 React 元素渲染，卸载时随之消失。 */
     const STYLE_TEXT = `
-.dsh-stabs{--dsh-stabs-caption:138px;box-sizing:border-box;color:var(--dsw-alias-label-primary);font:inherit;line-height:1;-webkit-app-region:no-drag}
+.dsh-stabs{--dsh-stabs-caption:138px;--dsh-stabs-divider-color:color-mix(in srgb,var(--dsw-alias-label-secondary) 42%,var(--dsw-alias-border-l2));box-sizing:border-box;color:var(--dsw-alias-label-primary);font:inherit;line-height:1;-webkit-app-region:no-drag}
 /* 包裹层：只用来判断「点在标签条/面板里还是外面」，不参与布局。 */
 .dsh-stabs__root{display:contents}
 .dsh-stabs *{box-sizing:border-box}
@@ -1268,7 +1368,7 @@ window.__ModuleLoader__.load({
 .dsh-stabs__tabs{display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden}
 /* 已完成且已读的分组边界：中性短胶囊，比 1px hairline 更容易看见，又不用状态色抢图标。
    颜色由 label-secondary 与 border-l2 混合，深浅主题都保持柔和但清晰的对比。 */
-.dsh-stabs__divider{flex:none;align-self:center;width:2px;height:14px;margin:0 3px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 42%,var(--dsw-alias-border-l2))}
+.dsh-stabs__divider{flex:none;align-self:center;width:2px;height:14px;margin:0 3px;border-radius:999px;background:var(--dsh-stabs-divider-color)}
 /* 开头的标题：默认跟随主题的次级文字色（不再默认状态绿），保持轻量的分组标签感。
    字号从 DSH 的「字号大小」自动缩放到紧凑区间（11–14px），比会话标签小半档；固定字号时同样缩放。
    后面只留一条很淡的中性短线作为侧栏边界提示，不跟着自定义标题色变色。 */
@@ -1290,6 +1390,18 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 /* 可聚焦的是内层按钮；外层只负责标签的胶囊外形、状态边框和关闭按钮。 */
 .dsh-stabs__tabMain{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;height:100%;padding:0 2px 0 8px;border:0;background:transparent;color:inherit;font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;text-align:left;cursor:pointer}
 .dsh-stabs__tabMain:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:-2px;border-radius:6px}
+/* 置顶：悬停/键盘聚焦时状态图标让位给图钉按钮；已置顶标签在静止时保留一个小图钉。 */
+.dsh-stabs__pinToggle{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:2;display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;min-width:16px;min-height:16px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsh-stabs-divider-color);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s ease,background .12s ease,color .12s ease}
+.dsh-stabs__tab:hover .dsh-stabs__pinToggle,.dsh-stabs__tab:focus-within .dsh-stabs__pinToggle{opacity:1;visibility:visible;pointer-events:auto}
+.dsh-stabs__pinToggle:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
+.dsh-stabs__pinToggle .dsh-stabs__glyph{width:.9em;height:.9em}
+.dsh-stabs__tab:hover .dsh-stabs__tabMain > .dsh-stabs__tailWag,.dsh-stabs__tab:hover .dsh-stabs__tabMain > .dsh-stabs__fish,.dsh-stabs__tab:hover .dsh-stabs__tabMain > .dsh-stabs__dot,.dsh-stabs__tab:focus-within .dsh-stabs__tabMain > .dsh-stabs__tailWag,.dsh-stabs__tab:focus-within .dsh-stabs__tabMain > .dsh-stabs__fish,.dsh-stabs__tab:focus-within .dsh-stabs__tabMain > .dsh-stabs__dot{visibility:hidden;opacity:0}
+.dsh-stabs__pinnedMark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;color:var(--dsh-stabs-divider-color);opacity:.9;transition:opacity .12s ease}
+.dsh-stabs__pinnedMark .dsh-stabs__glyph{width:.8em;height:.8em}
+.dsh-stabs__tab:hover .dsh-stabs__pinnedMark,.dsh-stabs__tab:focus-within .dsh-stabs__pinnedMark{opacity:0;visibility:hidden}
+.dsh-stabs__pinnedDivider{flex:none;display:inline-flex;align-items:center;gap:3px;align-self:center;margin:0 1px 0 2px;color:var(--dsh-stabs-divider-color)}
+.dsh-stabs__pinnedDivider .dsh-stabs__glyph{width:16px;height:16px;opacity:1}
+.dsh-stabs__pinnedDividerLine{width:2px;height:16px;border-radius:999px;background:var(--dsh-stabs-divider-color)}
 .dsh-stabs--chrome .dsh-stabs__tab{height:calc(1em + 10px);--dsh-stabs-tab-max:190px}
 /* 已读页只做轻微滑入 + 淡入，不改变宽度，避免分页时整条布局抖动。 */
 .dsh-stabs__tabs[data-page-dir="next"] .dsh-stabs__tab[data-read="1"]{animation:dsh-stabs-tab-in-next .26s cubic-bezier(.22,.8,.3,1) both}
@@ -1315,7 +1427,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs__close::after{content:'';position:absolute;inset:-4px;border-radius:8px}
 .dsh-stabs__tab:hover .dsh-stabs__close,.dsh-stabs__tab:focus-within .dsh-stabs__close{opacity:.9}
 .dsh-stabs__close:hover{opacity:1;background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);color:var(--dsw-alias-label-primary)}
-.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:1px}
+.dsh-stabs__close:focus-visible,.dsh-stabs__pinToggle:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:1px}
 .dsh-stabs__prev,.dsh-stabs__more{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:3px;height:calc(1em + 10px);min-width:22px;padding:0 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease}
 .dsh-stabs__prev:hover,.dsh-stabs__more:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 /* ∨：过去的会话。比 > 更安静，常驻。 */
@@ -1415,10 +1527,12 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 @media (forced-colors: active){
   .dsh-stabs__tab,.dsh-stabs__prev,.dsh-stabs__more,.dsh-stabs__history,.dsh-stabs__menu,.dsh-stabs-cfg__select,.dsh-stabs-cfg__color,.dsh-stabs-cfg__reset{border-color:CanvasText}
   .dsh-stabs__divider{background:CanvasText}
+  .dsh-stabs__pinnedDividerLine{background:CanvasText}
+  .dsh-stabs__pinToggle,.dsh-stabs__pinnedMark,.dsh-stabs__pinnedDivider{color:CanvasText}
   .dsh-stabs__caption::after{background:CanvasText}
   .dsh-stabs__tab[data-active="true"]{border-color:Highlight;box-shadow:none}
   .dsh-stabs__history[aria-expanded="true"]{border-color:Highlight}
-  .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}
+  .dsh-stabs__tabMain:focus-visible,.dsh-stabs__close:focus-visible,.dsh-stabs__pinToggle:focus-visible,.dsh-stabs__prev:focus-visible,.dsh-stabs__more:focus-visible,.dsh-stabs__history:focus-visible,.dsh-stabs__menuRow:focus-visible,.dsh-stabs__menuRestore:focus-visible,.dsh-stabs-cfg__select:focus-visible,.dsh-stabs-cfg__color:focus-visible,.dsh-stabs-cfg__check:focus-visible,.dsh-stabs-cfg__reset:focus-visible{outline-color:Highlight}
 }
 `
 
@@ -1457,7 +1571,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
      * @returns {Function} 组件。
      */
     function createTabsBar(deps, variant) {
-      const { store, configStore, langStore, closeTab, restoreTab, openSession } = deps
+      const { store, configStore, langStore, closeTab, restoreTab, openSession, togglePin } = deps
 
       /**
        * 面板定位：贴到当前打开它的那个按钮下方，并**朝右展开**（“慢慢往右显示”）；
@@ -1761,9 +1875,9 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const rows = snapshot?.rows ?? []
         const all = rows
         const limit = Math.max(1, config.visibleTabs)
-        // 进行中 / 等待选择 / 出错 / 未读永远留在条上；分页只翻“已完成且已读”这一组。
-        const priorityRows = all.filter((row) => row.state !== STATE_READ)
-        const readRows = all.filter((row) => row.state === STATE_READ)
+        // 进行中 / 等待选择 / 出错 / 未读 / 已置顶永远留在条上；分页只翻“已完成且已读且未置顶”这一组。
+        const priorityRows = all.filter((row) => row.state !== STATE_READ || row.pinned === true)
+        const readRows = all.filter((row) => row.state === STATE_READ && row.pinned !== true)
         const readLimit = Math.max(1, limit - priorityRows.length)
         const page = pageRows(readRows, pageStart, readLimit)
         const visible = [...priorityRows, ...page.visible]
@@ -1991,9 +2105,20 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         }, h(ChevronLeftIcon))
         const tabNodes = []
         let readDividerShown = false
+        let pinnedDividerShown = false
         let prevRendered = false
         visible.forEach((row, index) => {
-          if (!readDividerShown && row.state === STATE_READ) {
+          const isReadRow = row.state === STATE_READ && row.pinned !== true
+          const isPinned = row.pinned === true
+          if (!pinnedDividerShown && isPinned && row.state === STATE_READ) {
+            pinnedDividerShown = true
+            tabNodes.push(h('span', {
+              key: 'pinned-divider',
+              className: 'dsh-stabs__pinnedDivider',
+              'aria-hidden': 'true',
+            }, h('span', { className: 'dsh-stabs__pinnedDividerLine' }), h(PinnedGroupIcon)))
+          }
+          if (!readDividerShown && isReadRow) {
             readDividerShown = true
             tabNodes.push(h('span', {
               key: 'read-divider',
@@ -2010,19 +2135,20 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           const marqueeCycle = marquee.width + 40
           const marqueeDuration = Math.max(4200, Math.min(18000, Math.round((marqueeCycle / 70) * 1000)))
           tabNodes.push(h('div', {
-          key: row.state === STATE_READ ? `${row.id}:${page.start}` : row.id,
+          key: isReadRow ? `${row.id}:${page.start}` : row.id,
           className: 'dsh-stabs__tab',
           'data-state': row.state,
-          'data-read': row.state === STATE_READ ? '1' : undefined,
-          'data-priority': row.state === STATE_READ ? undefined : '1',
+          'data-read': isReadRow ? '1' : undefined,
+          'data-priority': isReadRow ? undefined : '1',
+          'data-pinned': isPinned ? '1' : undefined,
           'data-active': isActive ? 'true' : undefined,
           ref: (node) => {
-            if (row.state === STATE_READ) return
+            if (isReadRow) return
             if (node) tabElsRef.current.set(row.id, node)
             else tabElsRef.current.delete(row.id)
           },
           style: (() => {
-            const frozenWidth = row.state === STATE_READ ? undefined : priorityWidths[row.id]
+            const frozenWidth = isReadRow ? undefined : priorityWidths[row.id]
             const style = frozenWidth === undefined ? {} : {
               flex: `0 0 ${frozenWidth}px`,
               width: `${frozenWidth}px`,
@@ -2064,6 +2190,24 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         }, h('span', { className: 'dsh-stabs__labelText' },
           row.title,
           marqueeOn ? h('span', { className: 'dsh-stabs__labelGhost', 'aria-hidden': 'true' }, row.title) : null))),
+        isPinned ? h('span', {
+          className: 'dsh-stabs__pinnedMark',
+          'aria-hidden': 'true',
+        }, h(PinIcon, { filled: true })) : null,
+        h('button', {
+          type: 'button',
+          className: 'dsh-stabs__pinToggle',
+          'data-pinned': isPinned ? '1' : undefined,
+          title: isPinned ? t('tab.unpinTitle') : t('tab.pinTitle'),
+          'aria-label': isPinned
+            ? t('tab.unpinAria', { title: row.title })
+            : t('tab.pinAria', { title: row.title }),
+          'aria-pressed': isPinned ? 'true' : 'false',
+          onClick: (event) => {
+            event.stopPropagation()
+            if (typeof togglePin === 'function') togglePin(row.id)
+          },
+        }, h(PinIcon, { filled: isPinned })),
         h('button', {
           type: 'button',
           className: 'dsh-stabs__close',
@@ -2513,15 +2657,16 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         /** 启动期的分阶段错误：不需要控制台也能从 `__DSH_SESSION_TABS__.errors()` 读到。 */
         const errors = []
         /** 启动早期就挂上的诊断壳：真正的 store 稍后填进来，这样「半路炸掉」也能查。 */
-        const state = { rowsStore: null, configStore: null, closedStore: null }
+        const state = { rowsStore: null, configStore: null, closedStore: null, pinnedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.5.2',
+            version: '0.6.0',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
             config: () => state.configStore?.getSnapshot(),
             closed: () => state.closedStore?.getSnapshot(),
+            pinned: () => state.pinnedStore?.getSnapshot(),
           }
         } catch {
           /* 忽略 */
@@ -2562,11 +2707,13 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
            * 刷新或重启后清空，那些会话按正常规则重新出现，不再列进「已关闭的会话」。
            */
           const closedStore = createStore({})
+          const pinnedStore = createStore(normalizePinned(readJson(PINNED_KEY, [])))
           const langStore = createStore(currentLanguage(ctx))
           const rowsStore = createStore(EMPTY_SNAPSHOT)
           state.rowsStore = rowsStore
           state.configStore = configStore
           state.closedStore = closedStore
+          state.pinnedStore = pinnedStore
           /** 本轮运行开始时间（内存态，不落盘：重启后按 updatedAt 重建即可）。 */
           const runStartedAt = new Map()
           /**
@@ -2634,6 +2781,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               const statuses = sessionStatusOf()?.getSnapshot?.() ?? new Map()
               const config = configStore.getSnapshot()
               const closedAt = closedStore.getSnapshot()
+              const pinnedIds = new Set(pinnedStore.getSnapshot())
               const workspaceSnapshotValue = workspaceSnapshot()
               // 归档 id 转成 Set：否则每个会话都要对归档数组做一次 includes，O(会话数 × 归档数)。
               const archivedIds = Array.isArray(workspaceSnapshotValue?.archivedSessionIds)
@@ -2653,6 +2801,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
                 closedAt,
                 runStartedAt,
                 archivedIds,
+                pinnedIds,
                 config,
               })
               const { visible, overflow } = splitRows(derived.rows, config.visibleTabs)
@@ -2800,6 +2949,19 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             recomputeNow()
           }
 
+          /** 切换置顶：写 localStorage 并立即重排；会话本身不动。 */
+          const togglePin = (sessionId) => {
+            if (typeof sessionId !== 'string' || sessionId === '') return
+            const current = pinnedStore.getSnapshot()
+            const next = current.includes(sessionId)
+              ? current.filter((id) => id !== sessionId)
+              : [...current, sessionId]
+            const normalized = normalizePinned(next)
+            pinnedStore.set(normalized)
+            writeJson(PINNED_KEY, normalized)
+            recomputeNow()
+          }
+
           /** 写配置：归一化 → 落盘 → 重算（唯一入口，避免「改了配置界面不动」）。 */
           const setConfig = (patch) => {
             const next = normalizeConfig({ ...configStore.getSnapshot(), ...(patch ?? {}) })
@@ -2816,6 +2978,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             openSession,
             closeTab,
             restoreTab,
+            togglePin,
             setConfig,
           }
 
@@ -2855,8 +3018,13 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               add(pendingOf())
               add(sessionStatusOf())
               const onStorage = (event) => {
-                if (event.key !== CONFIG_KEY && event.key !== null) return
-                configStore.set(normalizeConfig(readJson(CONFIG_KEY, null)))
+                if (event.key !== CONFIG_KEY && event.key !== PINNED_KEY && event.key !== null) return
+                if (event.key === CONFIG_KEY || event.key === null) {
+                  configStore.set(normalizeConfig(readJson(CONFIG_KEY, null)))
+                }
+                if (event.key === PINNED_KEY || event.key === null) {
+                  pinnedStore.set(normalizePinned(readJson(PINNED_KEY, [])))
+                }
                 recomputeNow()
               }
               try {
@@ -2903,18 +3071,20 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.5.2',
+              version: '0.6.0',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
               history: () => rowsStore.getSnapshot().history ?? [],
               config: () => configStore.getSnapshot(),
               closed: () => closedStore.getSnapshot(),
+              pinned: () => pinnedStore.getSnapshot(),
               recompute: recomputeNow,
               reveal: (sessionId) => revealSessionInSidebar(sessionId),
               revealLog: () => revealLog.slice(-40),
               closeTab,
               restoreTab,
+              togglePin,
               openSession,
               setConfig,
             }
@@ -2937,6 +3107,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         compareRows,
         normalizeConfig,
         normalizeClosed,
+        normalizePinned,
         trackRunStarts,
         updateUnreadEdges,
         isMarked,

@@ -2,6 +2,10 @@
     const NS = 'dsh-titlebar-tabs'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
+    /** 置顶会话 id 列表的存储键（与配置分开，避免把动态会话 id 混进 schema 配置）。 */
+    const PINNED_KEY = 'dsh-titlebar-tabs:pinned'
+    /** 置顶列表上限，防止长期使用后 localStorage 无限增长。 */
+    const PINNED_LIMIT = 100
     /**
      * 配置结构版本：0（无字段）= 0.5.0/0.5.1 的未版本化配置；
      * 1 起允许区分「旧版默认绿」与「用户在当前版本主动选择绿色」。

@@ -113,6 +113,47 @@
     }
 
     /**
+     * 竖直的圆头图钉，采用 Material Symbols Rounded 的 keep 造型：
+     * 圆角头部、收腰、展开的底座和向下的针尖，比斜向图钉更安静，也更适合 DSH 的线性图标风格。
+     */
+    const PIN_OUTLINE_PATH = 'M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v223q0 8-3 15.5T508-68l-14 14q-6 6-14 6t-14-6l-14-14q-6-6-9-13.5T440-97v-223H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760ZM354-400h252l-46-46v-314H400v314l-46 46Zm126 0Z'
+    const PIN_FILLED_PATH = 'M640-760v280l68 68q6 6 9 13.5t3 15.5v23q0 17-11.5 28.5T680-320H520v223q0 8-3 15.5T508-68l-14 14q-6 6-14 6t-14-6l-14-14q-6-6-9-13.5T440-97v-223H280q-17 0-28.5-11.5T240-360v-23q0-8 3-15.5t9-13.5l68-68v-280q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760Z'
+
+    /**
+     * 标签内的置顶图钉：未置顶是空心，已置顶是实心；悬停时替换状态图标，已置顶标签上也会常驻一个小图钉。
+     * @param {{filled?: boolean}} props 是否已置顶。
+     * @returns {object} 元素。
+     */
+    function PinIcon({ filled = false } = {}) {
+      const props = {
+        className: 'dsh-stabs__glyph dsh-stabs__pinGlyph',
+        viewBox: '0 -960 960 960',
+        width: 12,
+        height: 12,
+        fill: 'currentColor',
+        'aria-hidden': 'true',
+      }
+      return h('svg', props, h('path', { d: filled ? PIN_FILLED_PATH : PIN_OUTLINE_PATH }))
+    }
+
+    /**
+     * 置顶分组的分割线图标：比标签内图钉更大，使用空心轮廓，
+     * 与标签内的小实心图钉区分；颜色继承分割线的中性色。
+     * @returns {object} 元素。
+     */
+    function PinnedGroupIcon() {
+      return h('svg', {
+        className: 'dsh-stabs__glyph dsh-stabs__pinnedGroupGlyph',
+        viewBox: '0 -960 960 960',
+        width: 16,
+        height: 16,
+        fill: 'currentColor',
+        'aria-hidden': 'true',
+      },
+      h('path', { d: PIN_OUTLINE_PATH }))
+    }
+
+    /**
      * 按状态选图标：进行中转圈、等待选择黄鲨鱼、已完成未读绿鲨鱼、已完成已读默认色鲨鱼，出错红鲨鱼。
      * @param {{state: string, size?: number}} props 状态与尺寸。
      * @returns {object} 元素。

@@ -54,12 +54,11 @@ newest first: the turn that started most recently sits furthest left.
 Opening the plugin detail page reads public counts from `api.npmjs.org` and `api.github.com`; no Session
 content is sent, the counts are cached for 10 minutes, and failures back off for 30 seconds.
 
-## What's new in 0.5.2
+## What's new in 0.6.0
 
-- **Running state**: keep the blue whale tail swishing and add a transparent-base flowing blue highlight along the bottom of running tabs; fix the whale tail / line jumping back when the host refreshes and recalculates animation phase.
-- **Download badge alignment**: the plugin info card now shows the rolling 18-month npm download count, matching the README `npm/d18m` badge and `dsh-context`; month-end dates are clamped correctly.
-- **Config migration**: configs carry `schemaVersion`; the legacy default green `#22c55e` migrates once, and a green chosen afterwards in Settings is preserved.
-- **Stability and performance**: fix locale switches not refreshing, settings unmount aborts causing a 30-second backoff, frozen paging widths leaking onto read tabs, missing failed/read fallback dot colours, plain-object status tables missing running sessions, and stale unread bookkeeping; inject one shared stylesheet, batch subscription recomputes in a microtask, and stop rebuilding the marquee observer on every snapshot.
+- **Pinned Sessions**: hovering a tab turns its status icon into a pin button; click to pin or unpin without opening the Session. Pinned read Sessions sit after unread and before ordinary read Sessions, with a divider and a larger outlined pin, while the tab keeps a small filled pin.
+- **Theme consistency**: pins and dividers share the same neutral divider colour and follow the DSH theme; pin state is stored in `localStorage` and synced across windows.
+- **Pinned behaviour**: pinned Sessions are exempt from the finished limit and read paging, and the pinned-group divider icon stays visible even when there are no running, unread or other priority tabs.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full bilingual notes.
 

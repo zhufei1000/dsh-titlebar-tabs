@@ -187,6 +187,45 @@ test('已完成里：未读（绿圈）在前，已读（无图标）排后面',
   assert.equal(model.groupOf('read'), 4)
 })
 
+test('置顶：已读置顶排在未读之后、普通已读之前；状态优先且不被 doneLimit 截断', () => {
+  const list = listOf([
+    row('run', { running: true, updatedAt: NOW - 9 * HOUR }),
+    row('pinned-run', { running: true, updatedAt: NOW - 8 * HOUR }),
+    row('unread', { updatedAt: NOW - 5 * HOUR }),
+    row('pinned-old', { updatedAt: NOW - 10 * HOUR }),
+    row('read-new', { updatedAt: NOW }),
+    row('read-old', { updatedAt: NOW - 12 * HOUR }),
+  ])
+  const statuses = statusesOf({ unread: true })
+  const pinnedIds = new Set(['pinned-old', 'pinned-run'])
+  const { rows } = model.deriveRows({ list, statuses, pinnedIds, config: {} })
+  eq(rows.map((item) => item.id), ['pinned-run', 'run', 'unread', 'pinned-old', 'read-new', 'read-old'])
+  assert.equal(rows.find((item) => item.id === 'pinned-run').pinned, true)
+  assert.equal(rows.find((item) => item.id === 'pinned-old').pinned, true)
+  assert.equal(rows.find((item) => item.id === 'read-new').pinned, false)
+
+  const capped = model.deriveRows({
+    list: listOf([
+      row('run', { running: true }),
+      row('pinned-read', { updatedAt: NOW - HOUR }),
+      row('read', { updatedAt: NOW }),
+    ]),
+    pinnedIds: new Set(['pinned-read']),
+    config: { doneLimit: 0 },
+  })
+  eq(capped.rows.map((item) => item.id), ['run', 'pinned-read'])
+})
+
+test('normalizePinned 去重、过滤坏值并保留最近上限', () => {
+  eq(model.normalizePinned(null), [])
+  eq(model.normalizePinned([' a ', 'a', '', 42, 'b']), ['a', 'b'])
+  const many = Array.from({ length: 105 }, (_, index) => `s${index}`)
+  const kept = model.normalizePinned(many)
+  assert.equal(kept.length, 100)
+  assert.equal(kept[0], 's5')
+  assert.equal(kept[99], 's104')
+})
+
 test('出错的完成态是独立的红色状态，排在进行中之后、未读之前', () => {
   const list = listOf([
     row('run', { running: true, updatedAt: NOW - 9 * HOUR }),

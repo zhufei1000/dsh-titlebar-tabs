@@ -228,3 +228,58 @@ test('分页滑条：> 移动一格、< 回退，分割线跟随已读分组', {
     await new Promise((resolve) => server.close(resolve))
   }
 })
+
+test('置顶交互：点击图钉置顶、分组分割线、持久化与取消置顶', { timeout: 90000 }, async (t) => {
+  const browser = findBrowser()
+  if (browser === null) {
+    if (process.env.BROWSER_REQUIRED === '1') {
+      assert.fail('BROWSER_REQUIRED=1，但没有找到 Chrome / Edge；请设置 BROWSER_BIN。')
+    }
+    t.skip('没有找到 Chrome / Edge；设置 BROWSER_BIN 或安装 Chrome 后可跑。')
+    return
+  }
+
+  const server = await startHarnessServer(0)
+  const port = server.address().port
+  try {
+    const { data } = await runScene(browser, port, 'pin', 'pin-result')
+    assert.equal(data.ok, true, JSON.stringify(data, null, 2))
+    const steps = new Map((data.steps ?? []).map((step) => [step.step, step]))
+    assert.equal(steps.get('initial')?.pinned, null)
+    assert.equal(steps.get('pinned')?.pinned, '1')
+    assert.equal(steps.get('pinned')?.mark, true)
+    assert.equal(steps.get('pinned')?.pinDividers, 1)
+    assert.equal(steps.get('pinned')?.readDividers, 1)
+    assert.equal(steps.get('pinned')?.stored, '["s-read-1"]')
+    assert.equal(steps.get('unpinned')?.pinned, null)
+    assert.equal(steps.get('unpinned')?.pinDividers, 0)
+    assert.equal(steps.get('unpinned')?.stored, '[]')
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test('只有已读会话时，置顶分组的分割线图标仍然显示', { timeout: 90000 }, async (t) => {
+  const browser = findBrowser()
+  if (browser === null) {
+    if (process.env.BROWSER_REQUIRED === '1') {
+      assert.fail('BROWSER_REQUIRED=1，但没有找到 Chrome / Edge；请设置 BROWSER_BIN。')
+    }
+    t.skip('没有找到 Chrome / Edge；设置 BROWSER_BIN 或安装 Chrome 后可跑。')
+    return
+  }
+
+  const server = await startHarnessServer(0)
+  const port = server.address().port
+  try {
+    const { data } = await runScene(browser, port, 'pin-only', 'pin-only-result')
+    assert.equal(data.ok, true, JSON.stringify(data, null, 2))
+    const steps = new Map((data.steps ?? []).map((step) => [step.step, step]))
+    assert.equal(steps.get('initial')?.pinDividers, 0)
+    assert.equal(steps.get('pinned')?.pinDividers, 1)
+    assert.equal(steps.get('pinned')?.pinned, '1')
+    assert.equal(steps.get('pinned')?.order?.[0], '读 StateDot 的转圈配方')
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
