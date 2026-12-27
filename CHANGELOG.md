@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — 2026-12-28
+
+- **DSH 0.4.0-rc.1 适配**：`uiSession.sessionStatus` 的关联服务键优先使用新的 `uiSession:sessionStatus`（保留旧键兜底）；工作区快照优先读取官方 `workspaces.list`（保留 `uiWorkspace.workspaces.list` 兜底）；样式节点改由 `ctx.effect` 在插件卸载 / 热重载时清理，符合新版 Client 插件生命周期约定。
+
+### English
+
+- **DSH 0.4.0-rc.1 compatibility**: resolve the Session status sub-service with the new `uiSession:sessionStatus` key first, keeping the legacy dotted key as fallback; prefer the official `workspaces.list` snapshot, keeping `uiWorkspace.workspaces.list` as fallback; register the shared style node through `ctx.effect` so it is removed on plugin unload or hot reload, following the current Client plugin lifecycle.
+
 ## 0.6.0 — 2026-12-25
 
 - **置顶会话**：悬停标签时状态图标变为图钉按钮，点击即可置顶 / 取消置顶；已置顶的已读会话排在未读之后、普通已读之前，分割线在前、较大的空心图钉在后，标签内保留小实心图钉；图钉与分割线共用中性分割线颜色并跟随 DSH 主题，不受已完成上限与已读分页影响；置顶状态保存在 `localStorage` 并跨窗口同步。

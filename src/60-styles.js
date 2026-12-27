@@ -187,21 +187,29 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
      */
     const STYLE_ELEMENT_ID = 'dsh-titlebar-tabs-style'
     function ensureStyleElement() {
+      let node = null
       try {
-        if (typeof document === 'undefined' || !document.head) return
-        let node = typeof document.getElementById === 'function'
+        if (typeof document === 'undefined' || !document.head) return () => {}
+        node = typeof document.getElementById === 'function'
           ? document.getElementById(STYLE_ELEMENT_ID)
           : null
         if (node === null || node === undefined) {
-          if (typeof document.createElement !== 'function') return
+          if (typeof document.createElement !== 'function') return () => {}
           node = document.createElement('style')
           node.id = STYLE_ELEMENT_ID
           node.setAttribute('data-dsh-titlebar-tabs', '')
           document.head.appendChild(node)
         }
         if (node.textContent !== STYLE_TEXT) node.textContent = STYLE_TEXT
+        return () => {
+          try {
+            if (node !== null && node.parentNode) node.parentNode.removeChild(node)
+          } catch {
+            /* 忽略：卸载清理不应影响宿主 */
+          }
+        }
       } catch {
         /* 忽略：样式注入失败时宿主仍会渲染，只是没有插件自己的样式 */
+        return () => {}
       }
     }
-    ensureStyleElement()

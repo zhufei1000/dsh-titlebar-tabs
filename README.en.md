@@ -54,11 +54,11 @@ newest first: the turn that started most recently sits furthest left.
 Opening the plugin detail page reads public counts from `api.npmjs.org` and `api.github.com`; no Session
 content is sent, the counts are cached for 10 minutes, and failures back off for 30 seconds.
 
-## What's new in 0.6.0
+## What's new in 0.6.1
 
-- **Pinned Sessions**: hovering a tab turns its status icon into a pin button; click to pin or unpin without opening the Session. Pinned read Sessions sit after unread and before ordinary read Sessions, with a divider and a larger outlined pin, while the tab keeps a small filled pin.
-- **Theme consistency**: pins and dividers share the same neutral divider colour and follow the DSH theme; pin state is stored in `localStorage` and synced across windows.
-- **Pinned behaviour**: pinned Sessions are exempt from the finished limit and read paging, and the pinned-group divider icon stays visible even when there are no running, unread or other priority tabs.
+- **DSH 0.4 compatibility**: resolve the Session status sub-service through the new `uiSession:sessionStatus` key first and read the official `workspaces.list` snapshot first, keeping the legacy dotted key and workspace lookup as fallbacks.
+- **Style lifecycle**: the shared style node is now registered and removed through `ctx.effect`, so disabling or hot-reloading the plugin leaves no orphan styles.
+- **Backward compatibility**: older DSH dotted service keys and the legacy workspace service shape continue to work.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full bilingual notes.
 

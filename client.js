@@ -1543,24 +1543,32 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
      */
     const STYLE_ELEMENT_ID = 'dsh-titlebar-tabs-style'
     function ensureStyleElement() {
+      let node = null
       try {
-        if (typeof document === 'undefined' || !document.head) return
-        let node = typeof document.getElementById === 'function'
+        if (typeof document === 'undefined' || !document.head) return () => {}
+        node = typeof document.getElementById === 'function'
           ? document.getElementById(STYLE_ELEMENT_ID)
           : null
         if (node === null || node === undefined) {
-          if (typeof document.createElement !== 'function') return
+          if (typeof document.createElement !== 'function') return () => {}
           node = document.createElement('style')
           node.id = STYLE_ELEMENT_ID
           node.setAttribute('data-dsh-titlebar-tabs', '')
           document.head.appendChild(node)
         }
         if (node.textContent !== STYLE_TEXT) node.textContent = STYLE_TEXT
+        return () => {
+          try {
+            if (node !== null && node.parentNode) node.parentNode.removeChild(node)
+          } catch {
+            /* 忽略：卸载清理不应影响宿主 */
+          }
+        }
       } catch {
         /* 忽略：样式注入失败时宿主仍会渲染，只是没有插件自己的样式 */
+        return () => {}
       }
     }
-    ensureStyleElement()
 
     // ── 顶部标签条 ────────────────────────────────────────────────────────────
 
@@ -2660,7 +2668,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const state = { rowsStore: null, configStore: null, closedStore: null, pinnedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.6.0',
+            version: '0.6.1',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -2672,24 +2680,40 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           /* 忽略 */
         }
         try {
+          // 样式节点属于插件资源：在 apply 里注册，卸载时由 ctx.effect 移除；
+          // 不在工厂/模块顶层直接改 document，避免热重载或禁用后留下孤儿节点。
+          try {
+            ctx.effect(() => ensureStyleElement(), `${NS}: styles`)
+          } catch {
+            ensureStyleElement()
+          }
           const sessions = ctx.get?.('sessions') ?? ctx.sessions
           const uiSession = ctx.get?.('uiSession') ?? ctx.uiSession
           /**
            * 可选的会话状态子服务（未读判据）。
            *
-           * 子服务在 Cordis 里有两种取法：挂在宿主服务上（`uiSession.sessionStatus`），或者按
-           * 全名从容器里取（`uiSession.sessionStatus`）。两条都试，读不到就是读不到，
-           * 绝不让它炸掉启动——顶多退化成「完成态一律当未读」。
+           * 子服务在 Cordis 里有两种取法：按关联服务键从容器里取（0.4+ 是
+           * `uiSession:sessionStatus`，旧版是 `uiSession.sessionStatus`），或挂在宿主服务上
+           * 读属性（`uiSession.sessionStatus`）。三条都兜底，读不到就是读不到，绝不让它
+           * 炸掉启动——顶多退化成「完成态一律当未读」。
            * @returns {object|undefined} 可订阅的状态源。
            */
-          const sessionStatusOf = () => safeRead(uiSession, 'sessionStatus')
-            ?? (() => {
-              try {
-                return ctx.get?.('uiSession.sessionStatus')
-              } catch {
-                return undefined
-              }
-            })()
+          const sessionStatusOf = () => {
+            try {
+              const current = ctx.get?.('uiSession:sessionStatus')
+              if (current !== undefined && current !== null) return current
+            } catch {
+              /* 忽略：旧版宿主可能没有冒号键 */
+            }
+            try {
+              const legacy = ctx.get?.('uiSession.sessionStatus')
+              if (legacy !== undefined && legacy !== null) return legacy
+            } catch {
+              /* 忽略：极旧宿主可能没有该子服务 */
+            }
+            // 仅作最后兜底；未 inject 子服务时 Cordis 会拒绝属性读取，safeRead 已捕获。
+            return safeRead(uiSession, 'sessionStatus')
+          }
           /** 可选的待交互子服务。 */
           const pendingOf = () => safeRead(uiSession, 'pendingInteractions')
           const rawConfig = readJson(CONFIG_KEY, null)
@@ -2736,7 +2760,8 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
            */
           const workspaceSnapshot = () => {
             try {
-              const store = ctx.get?.('uiWorkspace')?.workspaces?.list ?? ctx.get?.('workspaces')?.list
+              // 0.4+ 的工作区服务是 `workspaces`；`uiWorkspace.workspaces.list` 是旧版兜底。
+              const store = ctx.get?.('workspaces')?.list ?? ctx.get?.('uiWorkspace')?.workspaces?.list
               return store?.getSnapshot?.()
             } catch {
               return undefined
@@ -3034,7 +3059,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
                 /* 忽略：单窗口宿主没有 storage 事件也不影响设置 */
               }
               try {
-                add(ctx.get?.('uiWorkspace')?.workspaces?.list ?? ctx.get?.('workspaces')?.list)
+                add(ctx.get?.('workspaces')?.list ?? ctx.get?.('uiWorkspace')?.workspaces?.list)
               } catch {
                 /* 忽略：没有工作区服务时不做归档过滤 */
               }
@@ -3071,7 +3096,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.6.0',
+              version: '0.6.1',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
