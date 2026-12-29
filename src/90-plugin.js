@@ -22,7 +22,7 @@
         const state = { rowsStore: null, configStore: null, closedStore: null, pinnedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.6.1',
+            version: '0.6.2',
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -450,7 +450,7 @@
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.6.1',
+              version: '0.6.2',
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),

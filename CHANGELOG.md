@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.2 — 2026-12-29
+
+- 修复 Windows 非全屏时标题栏空白处无法拖动窗口：插件标签条根节点恢复可拖动区域，仅标签、分页按钮和菜单等交互控件设为 no-drag。
+- 修复中英文标题的进行中会话标签宽度不一致：所有进行中标签统一按最大标签宽度排版，避免短中文标题比长英文标题明显更窄。
+
+### English
+
+- Fix window dragging from the blank titlebar area on non-maximized Windows windows: restore the drag region on the Windows chrome variant while keeping tabs, pager buttons and menus non-draggable.
+- Fix running Session tabs having different widths for short Chinese titles and long English titles: all running tabs now use the maximum tab width.
+
 ## 0.6.1 — 2026-12-28
 
 - **DSH 0.4.0-rc.1 适配**：`uiSession.sessionStatus` 的关联服务键优先使用新的 `uiSession:sessionStatus`（保留旧键兜底）；工作区快照优先读取官方 `workspaces.list`（保留 `uiWorkspace.workspaces.list` 兜底）；样式节点改由 `ctx.effect` 在插件卸载 / 热重载时清理，符合新版 Client 插件生命周期约定。

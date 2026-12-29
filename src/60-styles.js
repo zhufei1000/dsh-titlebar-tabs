@@ -24,16 +24,21 @@
    让首个标签的左缘正好落在侧栏那条竖线上（标题末尾的淡细线也落在同一条线上）。 */
 .dsh-stabs[data-align="sidebar"] .dsh-stabs__caption{width:var(--dsh-stabs-caption-w);justify-content:flex-end;padding-right:0;margin-right:-4px;overflow:hidden}
 .dsh-stabs__caption--empty::after{display:none}
-.dsh-stabs--chrome{position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);left:calc(var(--dsh-windows-menu-start,48px) + 108px);right:calc(var(--dsh-stabs-caption,138px) + 8px);z-index:1090;display:flex;align-items:center;pointer-events:auto}
+.dsh-stabs--chrome{position:fixed;top:0;height:var(--dsh-windows-titlebar-height,40px);left:calc(var(--dsh-windows-menu-start,48px) + 108px);right:calc(var(--dsh-stabs-caption,138px) + 8px);z-index:1090;display:flex;align-items:center;pointer-events:auto;-webkit-app-region:drag}
 .dsh-stabs--header{display:inline-flex;align-items:center;min-width:0;max-width:100%}
 html:not([data-windows-titlebar]) .dsh-stabs--chrome{display:none}
 html[data-windows-titlebar] .dsh-stabs--header{display:none}
+/* 只有 Windows 标题栏变体可拖动；标签、分页按钮和菜单设 no-drag，空白区域、标题文字和分隔线保留 drag。 */
+.dsh-stabs--chrome .dsh-stabs__row,.dsh-stabs--chrome .dsh-stabs__caption,.dsh-stabs--chrome .dsh-stabs__tabs{-webkit-app-region:drag}
+.dsh-stabs__tab,.dsh-stabs__tab *,.dsh-stabs__prev,.dsh-stabs__prev *,.dsh-stabs__more,.dsh-stabs__more *,.dsh-stabs__history,.dsh-stabs__history *,.dsh-stabs__menu,.dsh-stabs__menu *{-webkit-app-region:no-drag}
 /* 会话标签文字：默认与左侧栏会话行同字体（14px / 20px / 400，字体族跟随应用）；插件里选了固定字号时
    由 --dsh-stabs-tab-font-size 覆盖，所有标签、> / ∨ / × 按钮与 ∨ 面板一起缩放。 */
 .dsh-stabs__tab{position:relative;--dsh-stabs-tab-max:220px;flex:0 1 auto;min-width:44px;max-width:var(--dsh-stabs-tab-max);display:inline-flex;align-items:center;height:calc(1em + 10px);padding:0 2px 0 0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-specific-sidebar-fill);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;overflow:hidden;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
 /* 可聚焦的是内层按钮；外层只负责标签的胶囊外形、状态边框和关闭按钮。 */
 .dsh-stabs__tabMain{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;height:100%;padding:0 2px 0 8px;border:0;background:transparent;color:inherit;font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;text-align:left;cursor:pointer}
 .dsh-stabs__tabMain:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#3b82f6);outline-offset:-2px;border-radius:6px}
+/* 进行中的标签统一按最大宽度排版：中英文标题长短不同时，不会让同一行运行中标签忽宽忽窄。 */
+.dsh-stabs__tab[data-state="running"]{flex-basis:var(--dsh-stabs-tab-max);width:var(--dsh-stabs-tab-max)}
 /* 置顶：悬停/键盘聚焦时状态图标让位给图钉按钮；已置顶标签在静止时保留一个小图钉。 */
 .dsh-stabs__pinToggle{position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:2;display:inline-flex;align-items:center;justify-content:center;width:1.1em;height:1.1em;min-width:16px;min-height:16px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsh-stabs-divider-color);font:inherit;font-size:var(--dsh-stabs-tab-font-size,14px);line-height:1;cursor:pointer;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s ease,background .12s ease,color .12s ease}
 .dsh-stabs__tab:hover .dsh-stabs__pinToggle,.dsh-stabs__tab:focus-within .dsh-stabs__pinToggle{opacity:1;visibility:visible;pointer-events:auto}
