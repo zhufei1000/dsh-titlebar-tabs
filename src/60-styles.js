@@ -136,6 +136,10 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs-cfg__aboutTitle{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh-stabs-cfg__aboutHint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-secondary);text-decoration:none}
 .dsh-stabs-cfg__aboutHint:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}
+.dsh-stabs-cfg__versionRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:1px 0 2px}
+.dsh-stabs-cfg__version{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.dsh-stabs-cfg__update{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3b82f6) 14%,transparent);color:var(--dsw-alias-brand-primary,#3b82f6);font-size:11px;line-height:1.6;font-weight:600;text-decoration:none}
+.dsh-stabs-cfg__update:hover{text-decoration:underline}
 .dsh-stabs-cfg__badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:1px 0 2px}
 .dsh-stabs-cfg__badge{position:relative;display:inline-flex;align-items:stretch;height:20px;border-radius:3px;overflow:hidden;text-decoration:none !important;font:500 11px/20px Verdana,Geneva,'DejaVu Sans',sans-serif;letter-spacing:.01em;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.12);transition:filter .12s ease}
 .dsh-stabs-cfg__badge::after{content:'';position:absolute;inset:0;background:linear-gradient(to bottom,rgba(255,255,255,.12),rgba(0,0,0,.12));pointer-events:none}

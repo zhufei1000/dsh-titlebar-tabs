@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.3 — 2027-01-01
+
+- 设置面板「插件信息」卡片显示当前版本，并检查 npm 上的最新版本；检测到新版本时显示「新版本已发布」更新链接。
+- 统计信息缓存升级为 `v3`，以容纳最新版本字段；检查失败或离线时静默降级，不影响其他设置。
+
+### English
+
+- The Plugin info card in settings now shows the current version and checks the latest npm version, displaying an update link when a newer version is published.
+- Bumped the stats cache to `v3` to hold the latest version; failed or offline checks degrade silently without affecting other settings.
+
 ## 0.6.2 — 2026-12-29
 
 - 修复 Windows 非全屏时标题栏空白处无法拖动窗口：插件标签条根节点恢复可拖动区域，仅标签、分页按钮和菜单等交互控件设为 no-drag。

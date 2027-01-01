@@ -654,7 +654,7 @@ test('运行边沿表与本地未读记账会清理已经从列表消失的会�
 test('发布元数据、版本和本地化详情路径保持一致', () => {
   const root = new URL('../', import.meta.url)
   const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
-  assert.ok(SOURCE.includes(`version: '${pkg.version}'`), 'client.js 的诊断版本号应与 package.json 一致')
+  assert.ok(SOURCE.includes(`const PLUGIN_VERSION = '${pkg.version}'`), 'client.js 的插件版本号应与 package.json 一致')
 
   const zh = JSON.parse(readFileSync(new URL('locale/zh.json', root), 'utf8'))
   const en = JSON.parse(readFileSync(new URL('locale/en.json', root), 'utf8'))

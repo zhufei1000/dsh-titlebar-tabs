@@ -19,6 +19,39 @@
       return String(Math.round(value))
     }
 
+    /** 解析 `0.6.2` / `v0.6.2`；无法解析时返回 null。 */
+    function versionParts(value) {
+      if (typeof value !== 'string') return null
+      const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/i.exec(value.trim())
+      if (match === null) return null
+      return {
+        core: [Number(match[1]), Number(match[2]), Number(match[3])],
+        prerelease: match[4] ?? '',
+      }
+    }
+
+    /**
+     * 远端版本是否比当前版本新。只用于设置卡片的「可更新」提示；
+     * 解析失败返回 false，不把网络字符串当成有效版本。
+     */
+    function isNewerVersion(candidate, current) {
+      const next = versionParts(candidate)
+      const now = versionParts(current)
+      if (next === null || now === null) return false
+      for (let index = 0; index < 3; index += 1) {
+        if (next.core[index] !== now.core[index]) return next.core[index] > now.core[index]
+      }
+      if (next.prerelease === now.prerelease) return false
+      // 稳定版比同一核心版本的预发布版新；其余预发布标签不用于这个提示。
+      return next.prerelease === ''
+    }
+
+    /** 数字 / 版本字符串都算有效值（更新提示用字符串，下载量和 Stars 用数字）。 */
+    function hasStatValue(value) {
+      if (typeof value === 'number') return Number.isFinite(value)
+      return typeof value === 'string' && value !== ''
+    }
+
     /**
      * 生成设置面板组件（挂在 `plugins.bundle.config`，key = 包名）。
      * @param {object} deps 依赖：配置仓库、写入配置、文案。
@@ -31,7 +64,7 @@
         // 语言切换时重渲染，让 t() 重新取当前语言；配置本身没有变。
         useSyncExternalStore(langStore.subscribe, langStore.getSnapshot)
         const t = deps.translate()
-        const [stats, setStats] = React.useState({ npm: undefined, stars: undefined })
+        const [stats, setStats] = React.useState({ npm: undefined, stars: undefined, latest: undefined })
         React.useEffect(() => {
           let alive = true
           const cached = readJson(STATS_CACHE_KEY, null)
@@ -41,10 +74,14 @@
             && Date.now() - cached.at <= STATS_CACHE_TTL
             && Number.isFinite(cached.npm)
             && Number.isFinite(cached.stars)
+            && (typeof cached.latest === 'string' || cached.latest === null)
           if (cachedObject !== null) {
             setStats((prev) => ({
               npm: Number.isFinite(cachedObject.npm) ? cachedObject.npm : prev.npm,
               stars: Number.isFinite(cachedObject.stars) ? cachedObject.stars : prev.stars,
+              latest: typeof cachedObject.latest === 'string'
+                ? cachedObject.latest
+                : cachedObject.latest === null ? null : prev.latest,
             }))
           }
           if (fresh) {
@@ -55,6 +92,7 @@
             setStats((prev) => ({
               npm: Number.isFinite(prev.npm) ? prev.npm : null,
               stars: Number.isFinite(prev.stars) ? prev.stars : null,
+              latest: typeof prev.latest === 'string' ? prev.latest : null,
             }))
             return () => { alive = false }
           }
@@ -64,7 +102,7 @@
             const base = current !== null && typeof current === 'object' ? current : {}
             writeJson(STATS_CACHE_KEY, { ...base, at: Date.now(), [key]: value })
           }
-          const load = async (url, key, pick) => {
+          const load = async (url, key, pick, accept = (value) => typeof value === 'number' && Number.isFinite(value)) => {
             const controller = typeof AbortController === 'function' ? new AbortController() : null
             const timer = controller === null
               ? null
@@ -78,7 +116,7 @@
               if (!response.ok) throw new Error('bad status')
               const data = await response.json()
               const value = pick(data)
-              if (!alive || typeof value !== 'number' || !Number.isFinite(value)) return
+              if (!alive || !accept(value)) return
               lastStatsFailureAt = 0
               setStats((prev) => ({ ...prev, [key]: value }))
               persist(key, value)
@@ -88,7 +126,7 @@
               lastStatsFailureAt = Date.now()
               if (alive) {
                 // 失败不写缓存；保留上一次成功值，没有旧值时显示占位符。
-                setStats((prev) => (Number.isFinite(prev[key]) ? prev : { ...prev, [key]: null }))
+                setStats((prev) => (hasStatValue(prev[key]) ? prev : { ...prev, [key]: null }))
               }
             } finally {
               if (timer !== null) window.clearTimeout(timer)
@@ -97,6 +135,7 @@
           }
           load(npmDownloadsApiUrl(), 'npm', (data) => data?.downloads)
           load(GITHUB_API, 'stars', (data) => data?.stargazers_count)
+          load(NPM_LATEST_VERSION_API, 'latest', (data) => data?.version, (value) => typeof value === 'string' && value !== '')
           return () => {
             alive = false
             for (const controller of controllers) controller.abort()
@@ -120,6 +159,9 @@
         for (let n = MIN_FONT_SIZE; n <= MAX_FONT_SIZE; n += 1) {
           fontSizeOptions.push(h('option', { key: n, value: String(n) }, t('cfg.px', { n })))
         }
+        const updateVersion = typeof stats.latest === 'string' && isNewerVersion(stats.latest, PLUGIN_VERSION)
+          ? stats.latest.trim().replace(/^v/i, '')
+          : null
         /**
          * 颜色设置行：原生取色器 + 十六进制值 + 「恢复默认」按钮。
          * 取色器负责挑任意颜色；恢复按钮只在偏离默认色时可点。
@@ -189,6 +231,17 @@
                 badgeLink('npm', NPM_URL, t('cfg.badgeNpmTitle'), t('cfg.badgeNpm'), formatBadgeCount(stats.npm)),
                 badgeLink('stars', REPO_URL, t('cfg.badgeStarsTitle'), t('cfg.badgeStars'), formatBadgeCount(stats.stars)),
                 badgeLink('dshfind', t('cfg.dshfindUrl'), t('cfg.dshfindUrl'), t('cfg.dshfind'), t('cfg.dshfindValue'))),
+              h('div', { className: 'dsh-stabs-cfg__versionRow' },
+                h('span', { className: 'dsh-stabs-cfg__version' }, t('cfg.version', { version: PLUGIN_VERSION })),
+                updateVersion === null
+                  ? null
+                  : h('a', {
+                    className: 'dsh-stabs-cfg__update',
+                    href: NPM_URL,
+                    target: '_blank',
+                    rel: 'noreferrer',
+                    title: t('cfg.updateTitle'),
+                  }, t('cfg.updateAvailable', { version: updateVersion }))),
               h('div', { className: 'dsh-stabs-cfg__links' },
                 infoLink(t('cfg.repo'), 'zhufei1000/dsh-titlebar-tabs', REPO_URL),
                 infoLink(t('cfg.npm'), 'dsh-titlebar-tabs', NPM_URL),

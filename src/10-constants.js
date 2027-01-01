@@ -1,5 +1,7 @@
     /** 插件 id：locale 命名空间、日志标签、localStorage 键前缀都用它。 */
     const NS = 'dsh-titlebar-tabs'
+    /** 当前客户端版本（构建时与 package.json 保持一致；设置面板用来判断是否有新版本）。 */
+    const PLUGIN_VERSION = '0.6.3'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
     /** 置顶会话 id 列表的存储键（与配置分开，避免把动态会话 id 混进 schema 配置）。 */
@@ -11,7 +13,7 @@
      * 1 起允许区分「旧版默认绿」与「用户在当前版本主动选择绿色」。
      */
     const CONFIG_SCHEMA_VERSION = 1
-    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats:v2'
+    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats:v3'
     const STATS_CACHE_TTL = 10 * 60 * 1000
     const STATS_TIMEOUT_MS = 8000
     /** 失败后的短退避：避免离线 / GitHub 限流时每次打开设置都重打接口。 */
@@ -24,6 +26,8 @@
     const ISSUES_URL = `${REPO_URL}/issues`
     const PULLS_URL = `${REPO_URL}/pulls`
     const NPM_URL = 'https://www.npmjs.com/package/dsh-titlebar-tabs'
+    /** npm 最新版本接口：设置卡片据此判断是否展示「新版本已发布」提示。 */
+    const NPM_LATEST_VERSION_API = 'https://registry.npmjs.org/dsh-titlebar-tabs/latest'
     /**
      * 近 18 个月下载量接口，和 README 徽章 shields.io/npm/d18m（dsh-context 同款）对齐。
      * npm 的 last-month 是 30 天窗口且通常止于前天，无法直接和 d18m 徽章对比；

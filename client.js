@@ -92,6 +92,8 @@ window.__ModuleLoader__.load({
 
     /** 插件 id：locale 命名空间、日志标签、localStorage 键前缀都用它。 */
     const NS = 'dsh-titlebar-tabs'
+    /** 当前客户端版本（构建时与 package.json 保持一致；设置面板用来判断是否有新版本）。 */
+    const PLUGIN_VERSION = '0.6.3'
     /** 配置存储键。 */
     const CONFIG_KEY = 'dsh-titlebar-tabs:config'
     /** 置顶会话 id 列表的存储键（与配置分开，避免把动态会话 id 混进 schema 配置）。 */
@@ -103,7 +105,7 @@ window.__ModuleLoader__.load({
      * 1 起允许区分「旧版默认绿」与「用户在当前版本主动选择绿色」。
      */
     const CONFIG_SCHEMA_VERSION = 1
-    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats:v2'
+    const STATS_CACHE_KEY = 'dsh-titlebar-tabs:stats:v3'
     const STATS_CACHE_TTL = 10 * 60 * 1000
     const STATS_TIMEOUT_MS = 8000
     /** 失败后的短退避：避免离线 / GitHub 限流时每次打开设置都重打接口。 */
@@ -116,6 +118,8 @@ window.__ModuleLoader__.load({
     const ISSUES_URL = `${REPO_URL}/issues`
     const PULLS_URL = `${REPO_URL}/pulls`
     const NPM_URL = 'https://www.npmjs.com/package/dsh-titlebar-tabs'
+    /** npm 最新版本接口：设置卡片据此判断是否展示「新版本已发布」提示。 */
+    const NPM_LATEST_VERSION_API = 'https://registry.npmjs.org/dsh-titlebar-tabs/latest'
     /**
      * 近 18 个月下载量接口，和 README 徽章 shields.io/npm/d18m（dsh-context 同款）对齐。
      * npm 的 last-month 是 30 天窗口且通常止于前天，无法直接和 d18m 徽章对比；
@@ -217,6 +221,9 @@ window.__ModuleLoader__.load({
         'cfg.title': '会话标签条',
         'cfg.about': '插件信息',
         'cfg.aboutHint': '欢迎提交 Issue / PR',
+        'cfg.version': '当前版本 v{version}',
+        'cfg.updateAvailable': '新版本 v{version} 已发布，点击前往更新',
+        'cfg.updateTitle': '打开 npm 包页更新',
         'cfg.repo': 'GitHub',
         'cfg.npm': 'NPM',
         'cfg.pr': '提交 PR',
@@ -294,6 +301,9 @@ window.__ModuleLoader__.load({
         'cfg.title': 'Session tabs',
         'cfg.about': 'Plugin info',
         'cfg.aboutHint': 'Issues and PRs welcome',
+        'cfg.version': 'Version v{version}',
+        'cfg.updateAvailable': 'New version v{version} is available — update now',
+        'cfg.updateTitle': 'Open the npm package page to update',
         'cfg.repo': 'GitHub',
         'cfg.npm': 'NPM',
         'cfg.pr': 'Pull requests',
@@ -1492,6 +1502,10 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
 .dsh-stabs-cfg__aboutTitle{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dsh-stabs-cfg__aboutHint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-secondary);text-decoration:none}
 .dsh-stabs-cfg__aboutHint:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}
+.dsh-stabs-cfg__versionRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:1px 0 2px}
+.dsh-stabs-cfg__version{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.dsh-stabs-cfg__update{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3b82f6) 14%,transparent);color:var(--dsw-alias-brand-primary,#3b82f6);font-size:11px;line-height:1.6;font-weight:600;text-decoration:none}
+.dsh-stabs-cfg__update:hover{text-decoration:underline}
 .dsh-stabs-cfg__badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:1px 0 2px}
 .dsh-stabs-cfg__badge{position:relative;display:inline-flex;align-items:stretch;height:20px;border-radius:3px;overflow:hidden;text-decoration:none !important;font:500 11px/20px Verdana,Geneva,'DejaVu Sans',sans-serif;letter-spacing:.01em;white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.12);transition:filter .12s ease}
 .dsh-stabs-cfg__badge::after{content:'';position:absolute;inset:0;background:linear-gradient(to bottom,rgba(255,255,255,.12),rgba(0,0,0,.12));pointer-events:none}
@@ -2402,6 +2416,39 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
       return String(Math.round(value))
     }
 
+    /** 解析 `0.6.2` / `v0.6.2`；无法解析时返回 null。 */
+    function versionParts(value) {
+      if (typeof value !== 'string') return null
+      const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/i.exec(value.trim())
+      if (match === null) return null
+      return {
+        core: [Number(match[1]), Number(match[2]), Number(match[3])],
+        prerelease: match[4] ?? '',
+      }
+    }
+
+    /**
+     * 远端版本是否比当前版本新。只用于设置卡片的「可更新」提示；
+     * 解析失败返回 false，不把网络字符串当成有效版本。
+     */
+    function isNewerVersion(candidate, current) {
+      const next = versionParts(candidate)
+      const now = versionParts(current)
+      if (next === null || now === null) return false
+      for (let index = 0; index < 3; index += 1) {
+        if (next.core[index] !== now.core[index]) return next.core[index] > now.core[index]
+      }
+      if (next.prerelease === now.prerelease) return false
+      // 稳定版比同一核心版本的预发布版新；其余预发布标签不用于这个提示。
+      return next.prerelease === ''
+    }
+
+    /** 数字 / 版本字符串都算有效值（更新提示用字符串，下载量和 Stars 用数字）。 */
+    function hasStatValue(value) {
+      if (typeof value === 'number') return Number.isFinite(value)
+      return typeof value === 'string' && value !== ''
+    }
+
     /**
      * 生成设置面板组件（挂在 `plugins.bundle.config`，key = 包名）。
      * @param {object} deps 依赖：配置仓库、写入配置、文案。
@@ -2414,7 +2461,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         // 语言切换时重渲染，让 t() 重新取当前语言；配置本身没有变。
         useSyncExternalStore(langStore.subscribe, langStore.getSnapshot)
         const t = deps.translate()
-        const [stats, setStats] = React.useState({ npm: undefined, stars: undefined })
+        const [stats, setStats] = React.useState({ npm: undefined, stars: undefined, latest: undefined })
         React.useEffect(() => {
           let alive = true
           const cached = readJson(STATS_CACHE_KEY, null)
@@ -2424,10 +2471,14 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             && Date.now() - cached.at <= STATS_CACHE_TTL
             && Number.isFinite(cached.npm)
             && Number.isFinite(cached.stars)
+            && (typeof cached.latest === 'string' || cached.latest === null)
           if (cachedObject !== null) {
             setStats((prev) => ({
               npm: Number.isFinite(cachedObject.npm) ? cachedObject.npm : prev.npm,
               stars: Number.isFinite(cachedObject.stars) ? cachedObject.stars : prev.stars,
+              latest: typeof cachedObject.latest === 'string'
+                ? cachedObject.latest
+                : cachedObject.latest === null ? null : prev.latest,
             }))
           }
           if (fresh) {
@@ -2438,6 +2489,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             setStats((prev) => ({
               npm: Number.isFinite(prev.npm) ? prev.npm : null,
               stars: Number.isFinite(prev.stars) ? prev.stars : null,
+              latest: typeof prev.latest === 'string' ? prev.latest : null,
             }))
             return () => { alive = false }
           }
@@ -2447,7 +2499,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
             const base = current !== null && typeof current === 'object' ? current : {}
             writeJson(STATS_CACHE_KEY, { ...base, at: Date.now(), [key]: value })
           }
-          const load = async (url, key, pick) => {
+          const load = async (url, key, pick, accept = (value) => typeof value === 'number' && Number.isFinite(value)) => {
             const controller = typeof AbortController === 'function' ? new AbortController() : null
             const timer = controller === null
               ? null
@@ -2461,7 +2513,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               if (!response.ok) throw new Error('bad status')
               const data = await response.json()
               const value = pick(data)
-              if (!alive || typeof value !== 'number' || !Number.isFinite(value)) return
+              if (!alive || !accept(value)) return
               lastStatsFailureAt = 0
               setStats((prev) => ({ ...prev, [key]: value }))
               persist(key, value)
@@ -2471,7 +2523,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
               lastStatsFailureAt = Date.now()
               if (alive) {
                 // 失败不写缓存；保留上一次成功值，没有旧值时显示占位符。
-                setStats((prev) => (Number.isFinite(prev[key]) ? prev : { ...prev, [key]: null }))
+                setStats((prev) => (hasStatValue(prev[key]) ? prev : { ...prev, [key]: null }))
               }
             } finally {
               if (timer !== null) window.clearTimeout(timer)
@@ -2480,6 +2532,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           }
           load(npmDownloadsApiUrl(), 'npm', (data) => data?.downloads)
           load(GITHUB_API, 'stars', (data) => data?.stargazers_count)
+          load(NPM_LATEST_VERSION_API, 'latest', (data) => data?.version, (value) => typeof value === 'string' && value !== '')
           return () => {
             alive = false
             for (const controller of controllers) controller.abort()
@@ -2503,6 +2556,9 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         for (let n = MIN_FONT_SIZE; n <= MAX_FONT_SIZE; n += 1) {
           fontSizeOptions.push(h('option', { key: n, value: String(n) }, t('cfg.px', { n })))
         }
+        const updateVersion = typeof stats.latest === 'string' && isNewerVersion(stats.latest, PLUGIN_VERSION)
+          ? stats.latest.trim().replace(/^v/i, '')
+          : null
         /**
          * 颜色设置行：原生取色器 + 十六进制值 + 「恢复默认」按钮。
          * 取色器负责挑任意颜色；恢复按钮只在偏离默认色时可点。
@@ -2572,6 +2628,17 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
                 badgeLink('npm', NPM_URL, t('cfg.badgeNpmTitle'), t('cfg.badgeNpm'), formatBadgeCount(stats.npm)),
                 badgeLink('stars', REPO_URL, t('cfg.badgeStarsTitle'), t('cfg.badgeStars'), formatBadgeCount(stats.stars)),
                 badgeLink('dshfind', t('cfg.dshfindUrl'), t('cfg.dshfindUrl'), t('cfg.dshfind'), t('cfg.dshfindValue'))),
+              h('div', { className: 'dsh-stabs-cfg__versionRow' },
+                h('span', { className: 'dsh-stabs-cfg__version' }, t('cfg.version', { version: PLUGIN_VERSION })),
+                updateVersion === null
+                  ? null
+                  : h('a', {
+                    className: 'dsh-stabs-cfg__update',
+                    href: NPM_URL,
+                    target: '_blank',
+                    rel: 'noreferrer',
+                    title: t('cfg.updateTitle'),
+                  }, t('cfg.updateAvailable', { version: updateVersion }))),
               h('div', { className: 'dsh-stabs-cfg__links' },
                 infoLink(t('cfg.repo'), 'zhufei1000/dsh-titlebar-tabs', REPO_URL),
                 infoLink(t('cfg.npm'), 'dsh-titlebar-tabs', NPM_URL),
@@ -2673,7 +2740,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
         const state = { rowsStore: null, configStore: null, closedStore: null, pinnedStore: null }
         try {
           globalThis.__DSH_SESSION_TABS__ = {
-            version: '0.6.2',
+            version: PLUGIN_VERSION,
             errors: () => errors.slice(),
             snapshot: () => state.rowsStore?.getSnapshot(),
             history: () => state.rowsStore?.getSnapshot()?.history ?? [],
@@ -3101,7 +3168,7 @@ html[data-windows-titlebar] .dsh-stabs--header{display:none}
           // 诊断入口：验证与排障时可以从控制台直接读当前快照 / 手动关闭恢复。
           try {
             globalThis.__DSH_SESSION_TABS__ = {
-              version: '0.6.2',
+              version: PLUGIN_VERSION,
               errors: () => errors.slice(),
               unread: () => [...unreadLedger.keys()],
               snapshot: () => rowsStore.getSnapshot(),
